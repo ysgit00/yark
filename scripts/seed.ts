@@ -1,6 +1,7 @@
 // 초기 데이터 입력: 계좌·결제수단·결제일 규칙·카테고리·정기 지출·설정
 // 개인 데이터는 git에 올리지 않는 scripts/seed.data.json에 둔다 (형식은 seed.data.example.json)
 // 사용: YARK_API_URL=... YARK_TOKEN=... npm run seed   (이미 데이터가 있으면 중단, --force로 무시)
+//      다른 파일로 넣으려면 YARK_SEED_DATA=scripts/seed.data.example.json (테스트 서버용)
 
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -11,9 +12,9 @@ if (!API_URL || !TOKEN) {
   process.exit(1);
 }
 
-const dataFile = new URL('./seed.data.json', import.meta.url);
+const dataFile = process.env.YARK_SEED_DATA ?? new URL('./seed.data.json', import.meta.url);
 if (!existsSync(dataFile)) {
-  console.error('scripts/seed.data.json이 없습니다. seed.data.example.json을 복사해 내 계좌로 고치세요');
+  console.error(`${dataFile}이 없습니다. seed.data.example.json을 복사해 내 계좌로 고치세요`);
   process.exit(1);
 }
 

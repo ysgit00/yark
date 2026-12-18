@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import { accounts, categories, instruments, tx } from './fixtures';
+import { balanceGap, buildCandidates, openingFromStatement, type ImportContext, type ImportRule } from './importer';
+import { parseStatement } from './statement';
+
+// 은행 앱에서 복사한 모양 (최신순, 탭 대신 공백 여러 칸, 내용 안에도 연속 공백)
+const BANK = `거래일시    거래구분    기재내용    출금금액    입금금액    잔액
+2027.01.05 12:00:00    체크A    점심식당    9,000    0    391000
+2027.01.04 18:00:00    체크A    커피  하우스    4500    0    400000
+2027.01.04 10:00:00    체크A    다이소    0    1500    404500
+2027.01.03 17:00:00    F/B 출금    C카드 주(주)    100000    0    403000
+2027.01.02 09:00:00    모바일    홍길동    20000    0    503000
+2027.01.02 07:00:00    타행대량    (주)회사 1월급여    0    300000    523000
+2026.12.31 23:00:00    체크A    편의점    3000    0    223000
+`;
+
+const ctx = (partial: Partial<ImportContext> = {}): ImportContext => ({
+  sourceAccountId: 'bankA',
+  accounts,
+  instruments,
+  categories,
+  rules: [],
+  transactions: [],
+  startDate: '2027-01-01',
+  defaultExpenseCategoryId: 'etc',
+  ...partial,
+});
+
+const rule = (pattern: string, type: ImportRule['type'], extra: Partial<ImportRule> = {}): ImportRule => ({
+  id: pattern, pattern, type, accountId: null, categoryId: null, sortOrder: 0, ...extra,
+});
+
+describe('parseStatement', () => {
+  it('칸 이름으로 날짜·구분·내용·출금·입금·잔액을 찾는다', () => {
+    const { rows, error } = parseStatement(BANK);
+    expect(error).toBeNull();
+    expect(rows).toHaveLength(7);
+    expect(rows[0]).toMatchObject({ date: '2027-01-05', time: '12:00:00', kind: '체크A', desc: '점심식당', amount: -9000, balance: 391000 });
+    expect(rows[1]!.desc).toBe('커피 하우스'); // 내용 안 연속 공백은 한 칸으로 합침
+    expect(rows[2]!.amount).toBe(1500);
+  });
+
+  it('탭으로 나뉜 카드 내역(금액 칸 하나)도 읽는다', () => {
+    const card = '이용일\t가맹점명\t이용금액\n2027-01-03\t택시\t12,300\n합계\t\t12,300\n';
+    const { rows } = parseStatement(card);
+    expect(rows).toEqual([expect.objectContaining({ date: '2027-01-03', desc: '택시', amount: -12300, balance: null })]);
+  });
+
+  it('제목 줄이 없으면 오류', () => {
+    expect(parseStatement('그냥 아무 글').error).not.toBeNull();
+  });
+});
+
+describe('buildCandidates', () => {
+  const rows = parseStatement(BANK).rows;
+
+  it('오래된 순으로, 체크카드·이체·키워드·수입을 분류한다', () => {
+    const list = buildCandidates(rows, ctx());
+    const by = (desc: string) => list.find((c) => c.row.desc.includes(desc))!;
+
+    expect(list[0]!.row.date).toBe('2026-12-31');
+    expect(by('편의점').status).toBe('before_start');
+
+    expect(by('점심').draft).toMatchObject({ type: 'expense', amount: 9000, instrumentId: 'checkA', categoryId: 'food', accountId: 'bankA' });
+    expect(by('커피').draft.categoryId).toBe('cafe');
+    // 체크카드로 들어온 돈 = 결제 취소 → 음수 지출
+    expect(by('다이소').draft).toMatchObject({ type: 'expense', amount: -1500, instrumentId: 'checkA', categoryId: 'etc' });
+    // 다른 계좌 이름이 있으면 이체
+    expect(by('C카드').draft).toMatchObject({ type: 'transfer', amount: 100000, accountId: 'bankA', toAccountId: 'cardC' });
+    expect(by('급여').draft).toMatchObject({ type: 'income', amount: 300000, categoryId: 'salary' }); // '1월급여' 안의 '월급'
+    // 사람 이름 송금은 판단 근거가 없어 기본 지출 카테고리
+    expect(by('홍길동')).toMatchObject({ status: 'new', reason: '분류 규칙 없음' });
+    expect(by('홍길동').draft).toMatchObject({ type: 'expense', amount: 20000, categoryId: 'etc' });
+  });
+
+  it('가져오기 규칙이 가장 먼저 적용된다', () => {
+    const list = buildCandidates(rows, ctx({
+      rules: [
+        rule('홍길동', 'transfer', { accountId: 'bankB' }),
+        rule('급여', 'income', { categoryId: 'etcIncome' }),
+        rule('다이소', 'ignore'),
+      ],
+    }));
+    const by = (desc: string) => list.find((c) => c.row.desc.includes(desc))!;
+    expect(by('홍길동').draft).toMatchObject({ type: 'transfer', accountId: 'bankA', toAccountId: 'bankB' });
+    expect(by('급여').draft.categoryId).toBe('etcIncome');
+    expect(by('다이소').status).toBe('ignored');
+  });
+
+  it('같은 행을 다시 가져오면 중복, 손으로 입력한 거래(±1일, 같은 금액)도 중복', () => {
+    const first = buildCandidates(rows, ctx());
+    const saved = first.filter((c) => c.row.desc.includes('점심')).map((c) => tx({ ...c.draft, id: 'imp' }));
+    const manual = tx({ type: 'expense', amount: 4500, accountId: 'bankA', instrumentId: 'checkA', date: '2027-01-05' });
+
+    const again = buildCandidates(rows, ctx({ transactions: [...saved, manual] }));
+    const by = (desc: string) => again.find((c) => c.row.desc.includes(desc))!;
+    expect(by('점심')).toMatchObject({ status: 'duplicate', reason: '이미 가져온 행' });
+    expect(by('커피')).toMatchObject({ status: 'duplicate', reason: '이미 입력한 거래와 같음' });
+    expect(by('급여').status).toBe('new');
+  });
+
+  it('손으로 입력한 한 건은 내역 한 행하고만 짝짓는다', () => {
+    const two = parseStatement(`거래일시\t기재내용\t출금\t입금
+2027.01.02 10:00\t우표\t520\t0
+2027.01.02 11:00\t우표\t520\t0`).rows;
+    const manual = tx({ type: 'expense', amount: 520, accountId: 'bankA', date: '2027-01-02' });
+    const list = buildCandidates(two, ctx({ transactions: [manual] }));
+    expect(list.map((c) => c.status)).toEqual(['duplicate', 'new']);
+  });
+});
+
+describe('잔액', () => {
+  const rows = parseStatement(BANK).rows;
+
+  it('시작일 첫 행 직전 잔액을 개시 잔액 후보로', () => {
+    // 2027-01-02 07:00 급여 +300000 후 523000 → 직전 223000
+    expect(openingFromStatement(rows, ctx())).toBe(223000);
+    expect(openingFromStatement(rows, ctx({ transactions: [tx({ type: 'opening', amount: 1, accountId: 'bankA' })] }))).toBeNull();
+  });
+
+  it('내역 마지막 잔액과 앱 잔액을 비교한다', () => {
+    const list = buildCandidates(rows, ctx()).filter((c) => c.status === 'new');
+    const txs = [tx({ type: 'opening', amount: 223000, accountId: 'bankA' }), ...list.map((c) => tx(c.draft))];
+    expect(balanceGap(rows, 'bankA', txs)).toMatchObject({ date: '2027-01-05', statement: 391000, gap: 0 });
+    expect(balanceGap(rows, 'bankA', txs.slice(0, -1))!.gap).toBe(-9000);
+  });
+});
+
+// 카드사 명세서 모양: 빈 칸(할부회차·잔액)이 공백 4칸씩으로 남고, 금액 칸이 여럿(이용총액·내실금액·혜택금액)
+const CARD = `이용일    이용내역    구분    이용총액    할부회차    이번달 내실금액 원금    수수료(이자)    적립예정 포인트    혜택명    혜택금액    결제후 잔액
+2027-01-03    통신요금 자동이체    이용    17490        17281            할인 1.2    209    
+2027-01-03    (입금) 미리 입금하신금액    입금            -17281                    
+2027-01-05    해외 사이트(USD)    이용    5.99        8106            할인 1.2    98    
+2027-01-09    점심 식당    이용    30000        29640            할인 1.2    360    
+2027-01-10    점심 식당    취소    -30000        -29640                    
+`;
+
+describe('카드 내역', () => {
+  const cardCtx = (partial: Partial<ImportContext> = {}) => ctx({ sourceAccountId: 'cardC', ...partial });
+
+  it('빈 칸이 있어도 칸이 밀리지 않고, 실제 청구 금액(내실금액) 칸을 쓴다', () => {
+    const { rows } = parseStatement(CARD);
+    expect(rows.map((r) => [r.desc, r.kind, r.amount, r.balance])).toEqual([
+      ['통신요금 자동이체', '이용', -17281, null],
+      ['(입금) 미리 입금하신금액', '입금', 17281, null],
+      ['해외 사이트(USD)', '이용', -8106, null],
+      ['점심 식당', '이용', -29640, null],
+      ['점심 식당', '취소', 29640, null],
+    ]);
+  });
+
+  it('사용은 카드 지출, 미리 입금은 결제계좌에서 온 이체, 취소는 음수 지출', () => {
+    const list = buildCandidates(parseStatement(CARD).rows, cardCtx());
+    expect(list.map((c) => [c.draft.type, c.draft.amount, c.draft.accountId, c.draft.toAccountId])).toEqual([
+      ['expense', 17281, 'cardC', null],
+      ['transfer', 17281, 'bankA', 'cardC'],
+      ['expense', 8106, 'cardC', null],
+      ['expense', 29640, 'cardC', null],
+      ['expense', -29640, 'cardC', null],
+    ]);
+    expect(list[3]!.draft.categoryId).toBe('food');
+  });
+
+  it('은행 내역에서 이미 가져온 카드 대금 이체는 카드 내역에서 중복으로 본다', () => {
+    const fromBank = tx({ type: 'transfer', amount: 17281, accountId: 'bankA', toAccountId: 'cardC', date: '2027-01-03', importKey: 'bankA|2027-01-03|...' });
+    const list = buildCandidates(parseStatement(CARD).rows, cardCtx({ transactions: [fromBank] }));
+    expect(list[1]).toMatchObject({ status: 'duplicate', reason: '이미 입력한 거래와 같음' });
+  });
+
+  it('잔액 칸이 비어 있으면 개시 잔액·잔액 비교를 하지 않는다', () => {
+    const { rows } = parseStatement(CARD);
+    expect(openingFromStatement(rows, cardCtx())).toBeNull();
+    expect(balanceGap(rows, 'cardC', [])).toBeNull();
+  });
+});
+
+it('결제수단 별칭은 가게 이름과 겹치므로 가져오기에서 쓰지 않는다', () => {
+  // '네이버'는 네이버페이의 별칭이지만 '네이버웹툰'은 가게 이름
+  const { rows } = parseStatement('이용일\t이용내역\t이용금액\n2027-01-03\t네이버웹툰\t3000\n2027-01-04\t네이버페이 결제\t5000');
+  const list = buildCandidates(rows, ctx({ sourceAccountId: 'cardC' }));
+  expect(list.map((c) => c.draft.instrumentId)).toEqual([null, 'naverpay']);
+});

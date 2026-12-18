@@ -66,6 +66,8 @@ export interface Transaction {
   billingMonth: string | null;
   originalId: string | null;
   recurringId: string | null;
+  /** 내역 가져오기로 만든 거래: 원문 행 식별자 (같은 행을 다시 가져오지 않게) */
+  importKey?: string | null;
   createdAt: string;
 }
 

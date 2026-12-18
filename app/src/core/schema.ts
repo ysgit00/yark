@@ -33,6 +33,8 @@ const ACCOUNT_TYPES = opt([
   ['bank', '입출금'], ['deposit', '예금'], ['savings', '적금'], ['credit_card', '신용카드'], ['postpaid', '후불'], ['brokerage', '증권'],
 ]);
 
+export const IMPORT_RULE_TYPES = opt([['expense', '지출'], ['income', '수입'], ['transfer', '이체'], ['ignore', '제외']]);
+
 const sortAndArchive: Field[] = [
   { key: 'sortOrder', label: '정렬 순서', type: 'number', default: 0 },
   { key: 'archived', label: '보관', type: 'boolean', default: false },
@@ -112,6 +114,23 @@ export const TABLES: Record<string, TableDef> = {
       { key: 'skippedMonths', label: '건너뛴 달', type: 'list', default: [] },
     ],
   },
+  import_rules: {
+    name: 'import_rules',
+    label: '가져오기 규칙',
+    managed: true,
+    title: (r, lookup) => {
+      const target = r.type === 'transfer' ? lookup('accounts', r.accountId)?.name : lookup('categories', r.categoryId)?.name;
+      const label = IMPORT_RULE_TYPES.find((o) => o.value === r.type)?.label ?? r.type;
+      return `'${r.pattern}' → ${label}${target ? ` · ${target}` : ''}`;
+    },
+    fields: [
+      { key: 'pattern', label: '포함 글자', type: 'text' },
+      { key: 'type', label: '처리', type: 'enum', options: IMPORT_RULE_TYPES, default: 'expense' },
+      { key: 'accountId', label: '상대 계좌(이체)', type: 'ref', ref: 'accounts' },
+      { key: 'categoryId', label: '카테고리', type: 'ref', ref: 'categories' },
+      { key: 'sortOrder', label: '우선순위(작을수록 먼저)', type: 'number', default: 0 },
+    ],
+  },
   settings: {
     name: 'settings',
     label: '기본값',
@@ -140,6 +159,7 @@ export const TABLES: Record<string, TableDef> = {
       { key: 'billingMonth', label: '청구월', type: 'month' },
       { key: 'originalId', label: '원거래', type: 'ref', ref: 'transactions' },
       { key: 'recurringId', label: '정기 지출', type: 'ref', ref: 'recurring' },
+      { key: 'importKey', label: '가져온 행', type: 'text' },
       { key: 'createdAt', label: '생성', type: 'text', default: '' },
     ],
   },

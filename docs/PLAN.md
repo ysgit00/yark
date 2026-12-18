@@ -59,8 +59,9 @@ Google Sheets = DB  (+ 주간 백업 트리거)
 | `instruments` | id, name, kind(`check_card`/`easy_pay`), accountId(기본 출금 계좌), aliases, sortOrder, archived |
 | `card_cycles` | id, accountId, fromBillingMonth(`2027-01`), payDay, cutoffMonthOffset(-1=전월), cutoffDay(숫자 또는 `end`) |
 | `categories` | id, kind(`expense`/`income`), name, icon, keywords(쉼표 구분), monthlyBudget, sortOrder, archived |
-| `transactions` | id, date, type(`expense`/`income`/`transfer`/`opening`/`adjust`), amount, categoryId, accountId, toAccountId, instrumentId, memo, billingMonth(직접 지정할 때만), originalId(환불 원거래), recurringId, createdAt |
+| `transactions` | id, date, type(`expense`/`income`/`transfer`/`opening`/`adjust`), amount, categoryId, accountId, toAccountId, instrumentId, memo, billingMonth(직접 지정할 때만), originalId(환불 원거래), recurringId, importKey(가져온 내역 행), createdAt |
 | `recurring` | id, name, amount(비우면 입력 시 물어봄), dayOfMonth(숫자 또는 `end`), accountId, instrumentId, categoryId, memo, active, skippedMonths(쉼표 구분) |
+| `import_rules` | id, pattern(구분·내용에 포함된 글자), type(`expense`/`income`/`transfer`/`ignore`), accountId(이체 상대), categoryId, sortOrder |
 | `settings` | id(설정 키), value — `startDate`, `defaultAccountId`, `defaultExpenseCategoryId` |
 
 나중에 추가 (시트 자동 생성이므로 그때 만들면 됨)
@@ -103,7 +104,7 @@ Google Sheets = DB  (+ 주간 백업 트리거)
 - 오늘 이후 회차는 예정으로 표시하고 통계·예산에서 제외. 선결제는 prepaidDate만 기록 → 남은 회차를 그날 한 건으로 합침
 
 ## 시작 시점과 초기 데이터
-- **시작일: 2027-01-01**. 이전 거래는 입력하지 않고, 계좌 잔액과 카드별 미결제 금액(청구월별, `billingMonth` 지정)을 `opening`으로 입력
+- **시작일: 2026-12-01** (처음엔 2027-01-01이었으나 내역 가져오기로 12월부터 채우기로 함). 이전 거래는 입력하지 않고, 계좌 잔액과 카드별 미결제 금액(청구월별, `billingMonth` 지정)을 `opening`으로 입력
   - 카드·후불의 `opening`은 **음수 금액** (갚아야 할 돈)
 - 채팅 기본 계좌는 `settings.defaultAccountId`
 - 초기 데이터는 `scripts/seed.ts`가 API(`save`)로 넣는다 (시트도 이때 자동 생성)
@@ -132,6 +133,22 @@ Google Sheets = DB  (+ 주간 백업 트리거)
 - 키워드가 여러 카테고리에 걸리면 더 긴 키워드 우선. 월예산은 설정에서 입력
 
 
+## 내역 가져오기
+은행·카드 앱/웹의 거래내역 표를 **제목 줄까지 복사해 붙여 넣으면** 분류해서 보여주고, 확인한 행만 저장한다. 과거 내역 채우기와 월 1회 누락 점검에 같이 쓴다. 은행·카드 거래는 주로 이것으로, 채팅 입력은 현금·바로 기록할 것 위주.
+
+- **어느 내역을 넣나**: 돈이 머무는 곳마다 한 번씩. 은행은 계좌 거래내역(체크카드 결제 포함), 신용카드는 카드 이용내역
+- **양식 인식** (`domain/statement.ts`): 칸 이름으로 날짜·구분·내용·출금·입금·금액·잔액 칸을 찾는다. 칸 구분은 탭 → 공백 4칸(빈 칸도 자리 유지) → 공백 2칸 이상 순. 금액 칸이 여럿이면 실제 청구 원화 금액(`내실`·`청구금액`·`결제금액`)을 우선. 원문이 최신순인지 오래된 순인지 자동 판단
+- **분류** (`domain/importer.ts`), 먼저 맞는 것으로
+  1. `import_rules`: 구분·내용에 패턴이 들어 있으면 그 처리(지출·수입·이체·제외)
+  2. 다른 계좌 이름(3글자 이상)이 들어 있으면 이체 (예: 은행 내역의 카드 대금)
+  3. 카드 내역에서 들어온 돈 + `입금`·`결제`·`납부` → 결제계좌에서 온 이체 (미리 입금·즉시결제)
+  4. 결제수단: 은행 내역의 구분에 `체크`가 있으면 그 계좌의 체크카드, 또는 결제수단 **전체 이름**(별칭은 가게 이름과 겹쳐서 안 씀)
+  5. 카테고리 키워드. 결제수단·카드로 들어온 돈은 결제 취소 → 음수 지출
+- **중복**: ① 같은 행을 다시 가져옴(`importKey` = 계좌·일시·금액·잔액·내용) ② 손으로 입력했거나 다른 계좌 내역에서 가져온 거래와 날짜 ±1일·같은 방향·같은 금액 (예: 은행 내역의 카드 대금 이체 ↔ 카드 내역의 입금)
+- **잔액**: 내역에 잔액 칸이 있으면 시작일 첫 행 직전 잔액을 개시 잔액으로 제안하고, 저장했을 때의 앱 잔액과 내역 마지막 잔액을 미리 비교해 보여준다
+- 행을 눌러 분류를 고치면 "앞으로도 이렇게 분류할까요?" → 포함 글자(매달 바뀌는 회차 등은 지워서)를 규칙으로 저장
+- 진입: 자산 탭 [내역 가져오기]
+
 ## 화면
 **하단 탭 4개 + 항상 떠 있는 입력창**
 - **입력창** (홈·내역 화면 하단에 고정) — `점심 12000 C` 입력 → 결과 카드(카테고리·계좌·수단·날짜 칩 수정) → 저장. 카테고리를 고치면 "이 단어를 ○○에 추가할까요?"로 키워드 학습
@@ -152,7 +169,7 @@ yark/
 │     └─ modules/
 │        └─ money/
 │           ├─ domain/       # 잔액, 청구월, 카드값 차감, 제안, 파서 — 순수 함수 + Vitest
-│           └─ views/        # 홈, 내역, 자산
+│           └─ views/        # 홈, 내역, 자산, 내역 가져오기
 ├─ gas/                      # Code.js: doPost(load/save/remove, 시트·칸 자동 생성, 토큰), setup(), 주간 백업 — clasp로 관리
 ├─ scripts/seed.ts           # 초기 데이터 입력
 ├─ test/                     # gas.test.mjs: 가짜 Apps Script 환경에서 Code.js 검증 (npm test)
@@ -166,12 +183,13 @@ yark/
 3. ✅ PWA: 입력창, 홈, 내역, 자산, 범용 설정 화면 (배포는 SETUP.md 6절)
    - 앱이 준비되기 전 거래는 시트에 직접 입력 (날짜는 문자열로)
 
+4. ✅ 내역 가져오기 (붙여넣기 → 분류·중복 확인 → 저장, 가져오기 규칙)
+
 **이후 (필요해지면 순서대로)**
-4. 할부
-5. 통계
-6. 엑셀 업로드·대조 (월 1회 누락 점검)
+5. 할부
+6. 통계
 7. 주식: 매매 기록(`trades`) + GOOGLEFINANCE 시세 트리거, 순자산 추이
-8. 보류 목록: 카드 알림 자동 수집, 페이머니 자동충전, 카테고리 합치기, 채팅 조회 질문, 예적금 만기 알림
+8. 보류 목록: Gmail 첨부 자동 가져오기, 카드 알림 자동 수집, 페이머니 자동충전, 카테고리 합치기, 채팅 조회 질문, 예적금 만기 알림
 
 ## 기본값으로 시작하고 조정할 것
 - 후불교통 이용기간: 전월 1일~말일로 가정

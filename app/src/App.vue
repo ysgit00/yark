@@ -9,6 +9,7 @@ import InputBar from './modules/money/components/InputBar.vue';
 import TxEditor from './modules/money/components/TxEditor.vue';
 import Assets from './modules/money/views/Assets.vue';
 import History from './modules/money/views/History.vue';
+import Import from './modules/money/views/Import.vue';
 import Home from './modules/money/views/Home.vue';
 
 const TABS = [
@@ -16,6 +17,8 @@ const TABS = [
   { name: 'history', label: '내역', icon: 'orders-o', view: History },
   { name: 'assets', label: '자산', icon: 'balance-o', view: Assets },
 ];
+
+const TITLES: Record<string, string> = { settings: '설정', import: '내역 가져오기' };
 
 const page = computed(() => (getConnection() ? route.value[0] : 'setup'));
 const tab = computed(() => TABS.find((t) => t.name === page.value));
@@ -28,7 +31,7 @@ onMounted(() => {
 
 <template>
   <van-nav-bar
-    :title="tab?.label ?? (page === 'settings' ? '설정' : 'yark')"
+    :title="tab?.label ?? TITLES[page ?? ''] ?? 'yark'"
     :left-arrow="!tab && page !== 'setup'"
     fixed
     placeholder
@@ -43,6 +46,7 @@ onMounted(() => {
   <main :class="{ 'with-input': showInput }">
     <component :is="tab.view" v-if="tab" />
     <Settings v-else-if="page === 'settings'" />
+    <Import v-else-if="page === 'import'" />
     <Setup v-else />
   </main>
 

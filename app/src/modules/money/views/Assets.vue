@@ -64,7 +64,10 @@ async function adjust() {
     </van-cell>
   </van-cell-group>
 
-  <div class="add"><van-button icon="plus" block plain @click="go('settings/accounts/new')">계좌·카드 추가</van-button></div>
+  <div class="add">
+    <van-button icon="description-o" block plain @click="go('import')">내역 가져오기</van-button>
+    <van-button icon="plus" block plain @click="go('settings/accounts/new')">계좌·카드 추가</van-button>
+  </div>
 
   <van-dialog :show="selected !== null" :title="selected?.name" show-cancel-button confirm-button-text="잔액 맞추기" @confirm="adjust" @cancel="selected = null">
     <van-field v-model="actual" type="number" :label="selected && isCard(selected) ? '실제 갚을 금액' : '실제 잔액'" placeholder="앱·통장에 보이는 금액" />
@@ -77,6 +80,6 @@ async function adjust() {
 .hero__label { color: var(--van-text-color-2); font-size: 13px; }
 .hero__value { font-size: 28px; font-weight: 700; margin-top: 4px; }
 .muted { color: var(--van-text-color-3); font-size: 12px; }
-.add { padding: 16px; }
+.add { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
 .dialog-link { padding: 8px 16px 16px; text-align: center; }
 </style>

@@ -1,0 +1,173 @@
+// 내역 행 → 거래 초안. 분류 순서: 가져오기 규칙 → 다른 계좌 이름(이체) → 카드 대금 입금 → 체크카드·결제수단 → 카테고리 키워드.
+// 중복: 같은 행을 다시 가져온 것(importKey) + 손으로 입력했거나 다른 내역에서 가져온 거래(날짜 ±1일·금액·계좌가 같은 것)
+
+import { balances } from './balance';
+import { addDays } from './dates';
+import { matchCategory, type Draft } from './parser';
+import { chronological, type StatementRow } from './statement';
+import { isCard, type Account, type Category, type Instrument, type Transaction } from './types';
+
+export interface ImportRule {
+  id: string;
+  /** 구분·내용에 이 글자가 들어 있으면 적용 */
+  pattern: string;
+  type: 'expense' | 'income' | 'transfer' | 'ignore';
+  /** transfer일 때 상대 계좌 */
+  accountId: string | null;
+  categoryId: string | null;
+  sortOrder: number;
+}
+
+export interface ImportContext {
+  sourceAccountId: string;
+  accounts: Account[];
+  instruments: Instrument[];
+  categories: Category[];
+  rules: ImportRule[];
+  transactions: Transaction[];
+  startDate: string;
+  defaultExpenseCategoryId: string | null;
+}
+
+export type CandidateStatus = 'new' | 'duplicate' | 'before_start' | 'ignored';
+
+export interface Candidate {
+  row: StatementRow;
+  importKey: string;
+  draft: Draft;
+  status: CandidateStatus;
+  /** 어떤 근거로 분류했는지 (화면 표시용) */
+  reason: string;
+}
+
+export const importKeyOf = (sourceAccountId: string, r: StatementRow) =>
+  [sourceAccountId, r.date, r.time ?? '', r.amount, r.balance ?? '', r.desc].join('|');
+
+const squash = (s: string) => s.replace(/\s+/g, '').toLowerCase();
+
+function classify(row: StatementRow, ctx: ImportContext): { draft: Draft; reason: string; ignored: boolean } {
+  const text = `${row.kind} ${row.desc}`;
+  const source = ctx.sourceAccountId;
+  const base: Draft = {
+    date: row.date,
+    type: 'expense',
+    amount: Math.abs(row.amount),
+    categoryId: null,
+    accountId: source,
+    toAccountId: null,
+    instrumentId: null,
+    memo: row.desc || row.kind || null,
+    billingMonth: null,
+    originalId: null,
+    recurringId: null,
+    importKey: importKeyOf(source, row),
+  };
+  const transfer = (other: string, reason: string) => ({
+    draft: { ...base, type: 'transfer' as const, accountId: row.amount < 0 ? source : other, toAccountId: row.amount < 0 ? other : source },
+    reason,
+    ignored: false,
+  });
+  // 내역 부호 그대로: 지출은 나간 돈이 +(들어오면 −, 즉 환불), 수입은 들어온 돈이 +
+  const byKind = (type: 'expense' | 'income', categoryId: string | null, instrumentId: string | null, reason: string) => ({
+    draft: { ...base, type, amount: type === 'expense' ? -row.amount : row.amount, instrumentId, categoryId },
+    reason,
+    ignored: false,
+  });
+
+  // 1. 사용자 규칙
+  const rule = [...ctx.rules].sort((a, b) => a.sortOrder - b.sortOrder).find((r) => r.pattern && text.includes(r.pattern));
+  if (rule) {
+    if (rule.type === 'ignore') return { draft: base, reason: `규칙 '${rule.pattern}': 제외`, ignored: true };
+    if (rule.type === 'transfer' && rule.accountId) return transfer(rule.accountId, `규칙 '${rule.pattern}'`);
+    if (rule.type === 'expense' || rule.type === 'income') return byKind(rule.type, rule.categoryId, null, `규칙 '${rule.pattern}'`);
+  }
+
+  // 2. 다른 계좌 이름이 들어 있으면 이체 (별칭은 짧아서 사람 이름 등과 겹치므로 이름만, 3글자 이상)
+  const squashed = squash(text);
+  const other = ctx.accounts.find((a) => a.id !== source && squash(a.name).length >= 3 && squashed.includes(squash(a.name)));
+  if (other) return transfer(other.id, `계좌 '${other.name}'`);
+
+  // 3. 카드로 들어온 돈: 대금 납부·미리 입금이면 결제계좌에서 온 이체, 그 밖에는 결제 취소(아래 음수 지출)
+  const sourceAccount = ctx.accounts.find((a) => a.id === source);
+  if (sourceAccount && isCard(sourceAccount) && row.amount > 0 && /입금|결제|납부/.test(text) && sourceAccount.linkedAccountId) {
+    return transfer(sourceAccount.linkedAccountId, '카드 대금 입금');
+  }
+
+  // 4. 결제수단: 이 계좌의 체크카드(구분에 '체크'), 또는 이름이 들어 있는 수단
+  const instrument =
+    ctx.instruments.find((i) => i.kind === 'check_card' && i.accountId === source && /체크/.test(row.kind)) ??
+    // 별칭('카카오' 등)은 가게 이름에 흔히 들어가므로 전체 이름만
+    ctx.instruments.find((i) => squash(i.name).length >= 3 && squashed.includes(squash(i.name)));
+
+  // 5. 카테고리 키워드 (결제수단·카드로 들어온 돈은 결제 취소 → 음수 지출)
+  const kind: 'expense' | 'income' = row.amount < 0 || instrument || (sourceAccount && isCard(sourceAccount)) ? 'expense' : 'income';
+  const matched = matchCategory(row.desc, ctx.categories.filter((c) => c.kind === kind));
+  const categoryId = matched?.category.id ?? (kind === 'expense' ? ctx.defaultExpenseCategoryId : null);
+  const why = [instrument?.name, matched ? `키워드 '${matched.keyword}'` : null].filter(Boolean).join(' · ') || '분류 규칙 없음';
+  return byKind(kind, categoryId, instrument?.id ?? null, why);
+}
+
+/** 기존 거래가 이 계좌 잔액에 준 영향 (내역 행의 금액과 같은 부호: 들어오면 +) */
+function effectOn(t: Transaction, source: string): number | null {
+  if (t.type === 'transfer') return t.toAccountId === source ? t.amount : t.accountId === source ? -t.amount : null;
+  if (t.accountId !== source) return null;
+  if (t.type === 'expense') return -t.amount;
+  if (t.type === 'income') return t.amount;
+  return null; // opening·adjust는 내역 행이 아님
+}
+
+export function buildCandidates(rows: StatementRow[], ctx: ImportContext): Candidate[] {
+  const source = ctx.sourceAccountId;
+  const imported = new Set(ctx.transactions.map((t) => t.importKey).filter(Boolean));
+  // 이 내역 밖에서 생긴 같은 거래: 손으로 입력한 것 + 다른 계좌 내역에서 가져온 이체(은행 쪽 카드 대금 등).
+  // 날짜|금액 → 남은 개수만큼 짝지음 (같은 날 같은 금액이 여러 건이어도 정확히)
+  const manual = new Map<string, number>();
+  for (const t of ctx.transactions) {
+    const effect = effectOn(t, source);
+    if (effect === null || t.importKey?.startsWith(`${source}|`)) continue;
+    const key = `${t.date}|${effect}`;
+    manual.set(key, (manual.get(key) ?? 0) + 1);
+  }
+  const takeManual = (date: string, amount: number) => {
+    for (const d of [date, addDays(date, -1), addDays(date, 1)]) {
+      const key = `${d}|${amount}`;
+      const n = manual.get(key) ?? 0;
+      if (n > 0) {
+        manual.set(key, n - 1);
+        return true;
+      }
+    }
+    return false;
+  };
+
+  return chronological(rows).map((row) => {
+    const { draft, reason, ignored } = classify(row, ctx);
+    const importKey = draft.importKey!;
+    let status: CandidateStatus = 'new';
+    let why = reason;
+    if (row.date < ctx.startDate) status = 'before_start';
+    else if (imported.has(importKey)) [status, why] = ['duplicate', '이미 가져온 행'];
+    else if (ignored) status = 'ignored';
+    else if (row.amount !== 0 && takeManual(row.date, row.amount)) [status, why] = ['duplicate', '이미 입력한 거래와 같음'];
+    if (row.amount === 0 && status === 'new') [status, why] = ['ignored', '금액 0'];
+    return { row, importKey, draft, status, reason: why };
+  });
+}
+
+/**
+ * 시작일 이후 첫 행의 직전 잔액 = 시작 잔액 후보.
+ * 내역에 잔액 칸이 있고 이 계좌의 opening 거래가 아직 없을 때만.
+ */
+export function openingFromStatement(rows: StatementRow[], ctx: ImportContext): number | null {
+  if (ctx.transactions.some((t) => t.type === 'opening' && t.accountId === ctx.sourceAccountId)) return null;
+  const first = chronological(rows).find((r) => r.date >= ctx.startDate && r.balance !== null);
+  return first ? first.balance! - first.amount : null;
+}
+
+/** 내역의 마지막 잔액과 앱이 계산한 같은 날짜 잔액의 차이 (0이면 일치) */
+export function balanceGap(rows: StatementRow[], sourceAccountId: string, transactions: Transaction[]) {
+  const last = chronological(rows).filter((r) => r.balance !== null).at(-1);
+  if (!last) return null;
+  const app = balances(transactions, last.date).get(sourceAccountId) ?? 0;
+  return { date: last.date, statement: last.balance!, app, gap: last.balance! - app };
+}

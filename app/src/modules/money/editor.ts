@@ -21,7 +21,7 @@ export const openNew = (draft: Draft, title = '거래 추가', after?: () => unk
 export const openEdit = (tx: Transaction) => (editing.value = { draft: toDraft(tx), id: tx.id, title: '거래 수정' });
 export const openRefund = (tx: Transaction) =>
   (editing.value = {
-    draft: { ...toDraft(tx), amount: -tx.amount, date: today.value, originalId: tx.id, recurringId: null },
+    draft: { ...toDraft(tx), amount: -tx.amount, date: today.value, originalId: tx.id, recurringId: null, importKey: null },
     title: '환불·취소 (금액 확인)',
   });
 
