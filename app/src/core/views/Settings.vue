@@ -1,0 +1,157 @@
+<script setup lang="ts">
+// 스키마 기반 범용 설정 화면: #/settings → 테이블 목록, #/settings/<table> → 행 목록, #/settings/<table>/<id|new> → 편집
+import { showConfirmDialog, showToast } from 'vant';
+import { computed, reactive, watch } from 'vue';
+import { getConnection } from '../api';
+import { back, go, route } from '../router';
+import { SETTING_LABELS, TABLES, type Field, type Row } from '../schema';
+import { load, remove, rows, save, store, uuid } from '../store';
+
+const tableName = computed(() => route.value[1]);
+const rowId = computed(() => route.value[2]);
+const def = computed(() => (tableName.value ? TABLES[tableName.value] : undefined));
+const thisMonth = new Date().toISOString().slice(0, 7);
+const lookup = (table: string, id: string | null) => (id ? rows(table).find((r) => r.id === id) : undefined);
+
+const managed = Object.values(TABLES).filter((t) => t.managed);
+const list = computed(() =>
+  def.value ? [...rows(def.value.name)].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)) : [],
+);
+
+// ---------- 편집 ----------
+const form = reactive<Record<string, any>>({});
+const isNew = computed(() => rowId.value === 'new');
+const current = computed(() => (def.value && rowId.value && !isNew.value ? lookup(def.value.name, rowId.value) : undefined));
+const locked = computed(() => Boolean(current.value && def.value?.locked?.(current.value, thisMonth)));
+
+/** settings 행은 키에 따라 값의 입력 방식이 다르다 */
+function fieldsFor(): Field[] {
+  if (!def.value) return [];
+  if (def.value.name !== 'settings') return def.value.fields;
+  const key = rowId.value ?? '';
+  const label = SETTING_LABELS[key] ?? key;
+  if (key.endsWith('AccountId')) return [{ key: 'value', label, type: 'ref', ref: 'accounts' }];
+  if (key.endsWith('CategoryId')) return [{ key: 'value', label, type: 'ref', ref: 'categories' }];
+  if (key.endsWith('Date')) return [{ key: 'value', label, type: 'date' }];
+  return [{ key: 'value', label, type: 'text' }];
+}
+const fields = computed(fieldsFor);
+
+watch(
+  [def, rowId],
+  () => {
+    for (const k of Object.keys(form)) delete form[k];
+    for (const f of fields.value) {
+      const v = current.value ? current.value[f.key] : (f.default ?? null);
+      form[f.key] = f.type === 'list' ? (v ?? []).join(', ') : v;
+    }
+  },
+  { immediate: true },
+);
+
+async function submit() {
+  if (!def.value) return;
+  const row: Row = { ...(current.value ?? {}), id: current.value?.id ?? uuid() };
+  for (const f of fields.value) {
+    const v = form[f.key];
+    row[f.key] =
+      f.type === 'list' ? String(v ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+      : f.type === 'number' ? (v === '' || v === null ? null : Number(v))
+      : f.type === 'day' ? (v === 'end' || v === '말일' ? 'end' : Number(v))
+      : v === '' ? null : v;
+  }
+  await save(def.value.name, [row]);
+  showToast('저장했어요');
+  back();
+}
+
+/** 다른 행이 이 행을 참조하면 삭제 불가 (보관만) */
+function referenced(table: string, id: string) {
+  return Object.values(TABLES).some((t) =>
+    t.fields.some((f) => f.type === 'ref' && f.ref === table && rows(t.name).some((r) => r[f.key] === id)),
+  ) || rows('settings').some((r) => r.value === id);
+}
+
+async function del() {
+  const d = def.value;
+  const row = current.value;
+  if (!d || !row) return;
+  if (referenced(d.name, row.id)) return showToast('사용 중이라 삭제할 수 없어요. 보관을 켜 주세요');
+  const ok = await showConfirmDialog({ message: '삭제할까요?' }).then(() => true, () => false);
+  if (!ok) return;
+  await remove(d.name, [row.id]);
+  back();
+}
+
+const refOptions = (f: Field) =>
+  rows(f.ref!).filter((r) => !r.archived).map((r) => ({ value: r.id, label: TABLES[f.ref!]?.title(r, lookup) ?? r.id }));
+const connection = getConnection();
+</script>
+
+<template>
+  <!-- 테이블 목록 -->
+  <template v-if="!def">
+    <van-cell-group inset title="관리">
+      <van-cell v-for="t in managed" :key="t.name" :title="t.label" is-link @click="go(`settings/${t.name}`)" />
+    </van-cell-group>
+    <van-cell-group inset title="연결">
+      <van-cell title="API" :label="connection?.url.slice(0, 60) + '…'" is-link @click="go('setup')" />
+      <van-cell title="다시 불러오기" :value="store.loading ? '불러오는 중' : ''" is-link @click="load" />
+    </van-cell-group>
+  </template>
+
+  <!-- 행 목록 -->
+  <template v-else-if="!rowId">
+    <van-cell-group inset :title="def.label">
+      <van-cell v-for="r in list" :key="r.id" :title="def.title(r, lookup)" is-link @click="go(`settings/${def.name}/${r.id}`)">
+        <template #value>
+          <van-tag v-if="r.archived" plain>보관</van-tag>
+          <van-tag v-else-if="def.locked?.(r, thisMonth)" plain type="primary">적용 중</van-tag>
+        </template>
+      </van-cell>
+    </van-cell-group>
+    <div v-if="def.name !== 'settings'" class="actions">
+      <van-button icon="plus" block plain @click="go(`settings/${def.name}/new`)">추가</van-button>
+    </div>
+  </template>
+
+  <!-- 편집 -->
+  <template v-else>
+    <van-notice-bar v-if="locked" wrapable :scrollable="false" text="이미 적용된 결제일 규칙은 바꿀 수 없어요. 결제일이 바뀌면 '적용 시작 청구월'을 새로 정해 규칙을 추가하세요." />
+    <van-cell-group inset :title="isNew ? `${def.label} 추가` : def.label">
+      <template v-for="f in fields" :key="f.key">
+        <van-cell v-if="f.type === 'boolean'" :title="f.label">
+          <template #value><van-switch v-model="form[f.key]" size="20" :disabled="locked" /></template>
+        </van-cell>
+        <van-field v-else :label="f.label">
+          <template #input>
+            <select v-if="f.type === 'enum'" v-model="form[f.key]" class="native" :disabled="locked">
+              <option v-for="o in f.options" :key="o.value" :value="o.value">{{ o.label }}</option>
+            </select>
+            <select v-else-if="f.type === 'ref'" v-model="form[f.key]" class="native" :disabled="locked">
+              <option :value="null">없음</option>
+              <option v-for="o in refOptions(f)" :key="o.value" :value="o.value">{{ o.label }}</option>
+            </select>
+            <input
+              v-else
+              v-model="form[f.key]"
+              class="native"
+              :disabled="locked"
+              :type="f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : f.type === 'month' ? 'month' : 'text'"
+              :placeholder="f.type === 'list' ? '쉼표로 구분' : f.type === 'day' ? '숫자 또는 end(말일)' : ''"
+            />
+          </template>
+        </van-field>
+      </template>
+    </van-cell-group>
+    <div v-if="!locked" class="actions">
+      <van-button block type="primary" @click="submit">저장</van-button>
+      <van-button v-if="!isNew && def.name !== 'settings'" block plain type="danger" @click="del">삭제</van-button>
+    </div>
+  </template>
+</template>
+
+<style scoped>
+.actions { display: flex; flex-direction: column; gap: 8px; padding: 16px; }
+.native { width: 100%; border: 0; background: transparent; font: inherit; color: inherit; text-align: right; }
+</style>

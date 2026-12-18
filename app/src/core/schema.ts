@@ -1,0 +1,187 @@
+// 시트 구조의 단일 정의. 서버는 스키마를 모르고, 앱이 이 정의로 값을 정규화·직렬화하고 설정 화면을 그린다.
+
+export type FieldType = 'text' | 'number' | 'boolean' | 'list' | 'date' | 'month' | 'day' | 'enum' | 'ref';
+
+export interface Field {
+  key: string;
+  label: string;
+  type: FieldType;
+  options?: { value: string; label: string }[];
+  /** type이 ref일 때 참조 테이블 */
+  ref?: string;
+  /** 정규화할 때 빈 값 대신 쓸 값 */
+  default?: unknown;
+}
+
+export type Row = Record<string, any> & { id: string };
+
+export interface TableDef {
+  name: string;
+  label: string;
+  fields: Field[];
+  /** 설정 화면 목록에 보일 이름 */
+  title: (row: Row, lookup: (table: string, id: string | null) => Row | undefined) => string;
+  /** 설정 화면에서 관리하는 테이블인가 */
+  managed: boolean;
+  /** 수정·삭제를 막을 행 (적용이 시작된 결제일 규칙 등) */
+  locked?: (row: Row, thisMonth: string) => boolean;
+}
+
+const opt = (pairs: [string, string][]) => pairs.map(([value, label]) => ({ value, label }));
+
+const ACCOUNT_TYPES = opt([
+  ['bank', '입출금'], ['deposit', '예금'], ['savings', '적금'], ['credit_card', '신용카드'], ['postpaid', '후불'], ['brokerage', '증권'],
+]);
+
+const sortAndArchive: Field[] = [
+  { key: 'sortOrder', label: '정렬 순서', type: 'number', default: 0 },
+  { key: 'archived', label: '보관', type: 'boolean', default: false },
+];
+
+export const TABLES: Record<string, TableDef> = {
+  accounts: {
+    name: 'accounts',
+    label: '계좌·카드',
+    managed: true,
+    title: (r) => r.name,
+    fields: [
+      { key: 'name', label: '이름', type: 'text' },
+      { key: 'type', label: '유형', type: 'enum', options: ACCOUNT_TYPES, default: 'bank' },
+      { key: 'aliases', label: '별칭', type: 'list', default: [] },
+      { key: 'linkedAccountId', label: '결제·충전 계좌', type: 'ref', ref: 'accounts' },
+      { key: 'maturityDate', label: '만기일', type: 'date' },
+      ...sortAndArchive,
+    ],
+  },
+  instruments: {
+    name: 'instruments',
+    label: '결제수단',
+    managed: true,
+    title: (r) => r.name,
+    fields: [
+      { key: 'name', label: '이름', type: 'text' },
+      { key: 'kind', label: '종류', type: 'enum', options: opt([['check_card', '체크카드'], ['easy_pay', '간편결제']]), default: 'easy_pay' },
+      { key: 'accountId', label: '기본 출금 계좌', type: 'ref', ref: 'accounts' },
+      { key: 'aliases', label: '별칭', type: 'list', default: [] },
+      ...sortAndArchive,
+    ],
+  },
+  card_cycles: {
+    name: 'card_cycles',
+    label: '결제일 규칙',
+    managed: true,
+    title: (r, lookup) =>
+      `${lookup('accounts', r.accountId)?.name ?? '?'} ${r.payDay}일 (${r.fromBillingMonth}~)`,
+    locked: (r, thisMonth) => Boolean(r.fromBillingMonth) && r.fromBillingMonth <= thisMonth,
+    fields: [
+      { key: 'accountId', label: '카드', type: 'ref', ref: 'accounts' },
+      { key: 'fromBillingMonth', label: '적용 시작 청구월', type: 'month' },
+      { key: 'payDay', label: '결제일', type: 'number', default: 14 },
+      { key: 'cutoffMonthOffset', label: '마감 기준(-1=전월)', type: 'number', default: -1 },
+      { key: 'cutoffDay', label: '마감일', type: 'day', default: 'end' },
+    ],
+  },
+  categories: {
+    name: 'categories',
+    label: '카테고리',
+    managed: true,
+    title: (r) => `${r.icon ?? ''} ${r.name}`,
+    fields: [
+      { key: 'kind', label: '구분', type: 'enum', options: opt([['expense', '지출'], ['income', '수입']]), default: 'expense' },
+      { key: 'name', label: '이름', type: 'text' },
+      { key: 'icon', label: '아이콘', type: 'text', default: '' },
+      { key: 'keywords', label: '키워드', type: 'list', default: [] },
+      { key: 'monthlyBudget', label: '월예산', type: 'number' },
+      ...sortAndArchive,
+    ],
+  },
+  recurring: {
+    name: 'recurring',
+    label: '정기 지출',
+    managed: true,
+    title: (r) => `${r.name} · 매월 ${r.dayOfMonth === 'end' ? '말일' : r.dayOfMonth + '일'}`,
+    fields: [
+      { key: 'name', label: '이름', type: 'text' },
+      { key: 'amount', label: '금액(비우면 매번 입력)', type: 'number' },
+      { key: 'dayOfMonth', label: '날짜', type: 'day', default: 1 },
+      { key: 'accountId', label: '계좌', type: 'ref', ref: 'accounts' },
+      { key: 'instrumentId', label: '결제수단', type: 'ref', ref: 'instruments' },
+      { key: 'categoryId', label: '카테고리', type: 'ref', ref: 'categories' },
+      { key: 'memo', label: '메모', type: 'text' },
+      { key: 'active', label: '사용', type: 'boolean', default: true },
+      { key: 'skippedMonths', label: '건너뛴 달', type: 'list', default: [] },
+    ],
+  },
+  settings: {
+    name: 'settings',
+    label: '기본값',
+    managed: true,
+    title: (r, lookup) => {
+      const name = SETTING_LABELS[r.id] ?? r.id;
+      const ref = lookup('accounts', r.value) ?? lookup('categories', r.value);
+      return `${name}: ${ref ? ref.name : r.value}`;
+    },
+    fields: [{ key: 'value', label: '값', type: 'text' }],
+  },
+  transactions: {
+    name: 'transactions',
+    label: '거래',
+    managed: false,
+    title: (r) => r.memo ?? '',
+    fields: [
+      { key: 'date', label: '날짜', type: 'date' },
+      { key: 'type', label: '유형', type: 'enum', default: 'expense' },
+      { key: 'amount', label: '금액', type: 'number', default: 0 },
+      { key: 'categoryId', label: '카테고리', type: 'ref', ref: 'categories' },
+      { key: 'accountId', label: '계좌', type: 'ref', ref: 'accounts' },
+      { key: 'toAccountId', label: '받는 계좌', type: 'ref', ref: 'accounts' },
+      { key: 'instrumentId', label: '결제수단', type: 'ref', ref: 'instruments' },
+      { key: 'memo', label: '메모', type: 'text' },
+      { key: 'billingMonth', label: '청구월', type: 'month' },
+      { key: 'originalId', label: '원거래', type: 'ref', ref: 'transactions' },
+      { key: 'recurringId', label: '정기 지출', type: 'ref', ref: 'recurring' },
+      { key: 'createdAt', label: '생성', type: 'text', default: '' },
+    ],
+  },
+};
+
+export const SETTING_LABELS: Record<string, string> = {
+  startDate: '기록 시작일',
+  defaultAccountId: '채팅 기본 계좌',
+  defaultExpenseCategoryId: '기본 지출 카테고리',
+};
+
+/** 시트에서 온 값을 스키마 타입으로. 스키마에 없는 칸은 그대로 둔다 */
+export function normalize(table: string, raw: Row): Row {
+  const def = TABLES[table];
+  if (!def) return raw;
+  const row: Row = { ...raw, id: String(raw.id) };
+  for (const f of def.fields) row[f.key] = normalizeValue(f, raw[f.key]);
+  return row;
+}
+
+function normalizeValue(f: Field, v: unknown): unknown {
+  const empty = v === null || v === undefined || v === '';
+  if (empty && f.type !== 'boolean') return f.default ?? null;
+  switch (f.type) {
+    case 'number':
+      return Number(v);
+    case 'boolean':
+      return empty ? (f.default ?? false) : v === true || v === 'TRUE' || v === 'true';
+    case 'list':
+      return Array.isArray(v) ? v : String(v).split(',').map((s) => s.trim()).filter(Boolean);
+    case 'day':
+      return v === 'end' ? 'end' : Number(v);
+    default:
+      return String(v);
+  }
+}
+
+/** 앱 값 → 시트 값 (목록은 쉼표로) */
+export function serialize(table: string, row: Row): Row {
+  const def = TABLES[table];
+  if (!def) return row;
+  const out: Row = { ...row };
+  for (const f of def.fields) if (f.type === 'list' && Array.isArray(out[f.key])) out[f.key] = out[f.key].join(',');
+  return out;
+}

@@ -1,0 +1,40 @@
+// 어느 화면에서든 거래 폼을 여는 공용 상태 (TxEditor.vue가 앱에 한 번 마운트됨)
+import { showConfirmDialog, showToast } from 'vant';
+import { shallowRef } from 'vue';
+import { remove } from '../../core/store';
+import type { Draft } from './domain/parser';
+import type { Transaction } from './domain/types';
+import { saveTransaction, today } from './useMoney';
+
+export interface Editing {
+  draft: Draft;
+  id?: string;
+  title: string;
+  after?: () => unknown;
+}
+
+export const editing = shallowRef<Editing | null>(null);
+
+const toDraft = ({ id: _id, createdAt: _c, ...rest }: Transaction): Draft => rest;
+
+export const openNew = (draft: Draft, title = '거래 추가', after?: () => unknown) => (editing.value = { draft, title, after });
+export const openEdit = (tx: Transaction) => (editing.value = { draft: toDraft(tx), id: tx.id, title: '거래 수정' });
+export const openRefund = (tx: Transaction) =>
+  (editing.value = {
+    draft: { ...toDraft(tx), amount: -tx.amount, date: today.value, originalId: tx.id, recurringId: null },
+    title: '환불·취소 (금액 확인)',
+  });
+
+export async function submitEditing(draft: Draft) {
+  const current = editing.value;
+  editing.value = null;
+  if (!current) return;
+  await saveTransaction(draft, current.id);
+  await current.after?.();
+  showToast('저장했어요');
+}
+
+export async function removeTx(tx: Transaction) {
+  const ok = await showConfirmDialog({ message: '이 거래를 삭제할까요?' }).then(() => true, () => false);
+  if (ok) await remove('transactions', [tx.id]);
+}
