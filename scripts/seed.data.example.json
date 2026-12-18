@@ -1,0 +1,21 @@
+{
+  "accounts": [
+    { "key": "bankA", "name": "A은행", "type": "bank", "aliases": "A" },
+    { "key": "bankB", "name": "B은행", "type": "bank", "aliases": "B" },
+    { "key": "transit", "name": "후불교통", "type": "postpaid", "aliases": "교통,후불", "linked": "bankB" },
+    { "key": "cardC", "name": "C카드", "type": "credit_card", "aliases": "C", "linked": "bankA" },
+    { "key": "naverMoney", "name": "네이버페이 머니", "type": "bank", "aliases": "네페머니", "linked": "bankA" }
+  ],
+  "instruments": [
+    { "name": "A 체크카드", "kind": "check_card", "account": "bankA", "aliases": "A체크,체크" },
+    { "name": "네이버페이", "kind": "easy_pay", "account": "naverMoney", "aliases": "네페,네이버" }
+  ],
+  "cardCycles": [
+    { "account": "transit", "fromBillingMonth": "2027-01", "payDay": 7, "cutoffMonthOffset": -1, "cutoffDay": "end" },
+    { "account": "cardC", "fromBillingMonth": "2027-01", "payDay": 15, "cutoffMonthOffset": -1, "cutoffDay": "end" }
+  ],
+  "recurring": [
+    { "name": "교통비", "amount": null, "dayOfMonth": "end", "account": "transit", "category": "교통" }
+  ],
+  "settings": { "startDate": "2027-01-01", "defaultAccount": "bankA", "defaultExpenseCategory": "기타" }
+}
