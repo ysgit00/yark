@@ -83,3 +83,18 @@ describe('cardSummary', () => {
     expect(summary.credit).toBe(1_000);
   });
 });
+
+describe('시작 달에만 예전 규칙 (당월 11일 마감·25일 결제 → 다음 달부터 전월 1일~말일·15일 결제)', () => {
+  const rules = [cycle('cardC', 25, '2026-12', 0, 11), cycle('cardC', 15, '2027-01')];
+  it('11/12~12/11 사용은 12월 청구, 12/12부터는 1월 청구', () => {
+    expect(billingMonthOf(rules, '2026-11-12')).toBe('2026-12');
+    expect(billingMonthOf(rules, '2026-12-11')).toBe('2026-12');
+    expect(billingMonthOf(rules, '2026-12-12')).toBe('2027-01');
+    expect(billingMonthOf(rules, '2026-12-31')).toBe('2027-01');
+    expect(billingMonthOf(rules, '2027-01-01')).toBe('2027-02');
+  });
+  it('결제일: 12월 25일, 1월 15일', () => {
+    expect(payDate(rules, '2026-12')).toBe('2026-12-25');
+    expect(payDate(rules, '2027-01')).toBe('2027-01-15');
+  });
+});
