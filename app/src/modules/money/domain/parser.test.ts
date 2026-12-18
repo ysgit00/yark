@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { accounts, categories, instruments } from './fixtures';
+import { keywordCandidate, matchCategory, parse, parseAmount, parseDate, type ParseContext } from './parser';
+
+const ctx: ParseContext = {
+  accounts,
+  instruments,
+  categories,
+  defaultAccountId: 'bankA',
+  defaultExpenseCategoryId: 'etc',
+  today: '2027-01-15',
+};
+
+const draft = (input: string) => {
+  const r = parse(input, ctx);
+  if (!r.ok) throw new Error(r.error);
+  return r.draft;
+};
+
+describe('금액·날짜 토큰', () => {
+  it.each([
+    ['12000', 12000], ['12,000', 12000], ['12000원', 12000], ['3만', 30000], ['1.2만', 12000],
+    ['3만5천', 35000], ['4.5천', 4500], ['5천원', 5000], ['3개월', null], ['12/3', null], ['1,23', null],
+  ])('%s → %s', (token, expected) => expect(parseAmount(token)).toBe(expected));
+
+  it.each([
+    ['오늘', '2027-01-15'], ['어제', '2027-01-14'], ['그제', '2027-01-13'],
+    ['1/3', '2027-01-03'], ['12.30', '2026-12-30'], // 미래 날짜는 작년
+    ['3일', '2027-01-03'], ['20일', '2026-12-20'], // 미래 일자는 지난달
+    ['2027-01-02', '2027-01-02'], ['13/1', null], ['점심', null],
+  ])('%s → %s', (token, expected) => expect(parseDate(token, ctx.today)).toBe(expected));
+});
+
+describe('parse', () => {
+  it('기본: 내용 금액 계좌', () => {
+    expect(draft('점심 12000 C')).toMatchObject({
+      type: 'expense', amount: 12000, accountId: 'cardC', categoryId: 'food', memo: '점심', date: '2027-01-15', instrumentId: null,
+    });
+  });
+
+  it('계좌를 생략하면 기본 계좌, 키워드가 없으면 기본 카테고리', () => {
+    expect(draft('문구 3000')).toMatchObject({ accountId: 'bankA', categoryId: 'etc', memo: '문구' });
+  });
+
+  it('토큰 순서는 상관없고 날짜도 인식', () => {
+    expect(draft('어제 C 12000 저녁 회식')).toMatchObject({ date: '2027-01-14', accountId: 'cardC', categoryId: 'food', memo: '저녁 회식' });
+  });
+
+  it('간편결제만 적으면 그 수단의 머니 계좌', () => {
+    expect(draft('커피 4500 네페')).toMatchObject({ accountId: 'naverMoney', instrumentId: 'naverpay', categoryId: 'cafe' });
+  });
+
+  it('간편결제 + 카드면 카드 계좌', () => {
+    expect(draft('점심 12000 네페 C')).toMatchObject({ accountId: 'cardC', instrumentId: 'naverpay' });
+  });
+
+  it('체크카드는 연결 계좌 + 수단', () => {
+    expect(draft('점심 9000 A체크')).toMatchObject({ accountId: 'bankA', instrumentId: 'checkA' });
+  });
+
+  it('더 긴 키워드 우선', () => {
+    expect(draft('배달커피 5000')).toMatchObject({ categoryId: 'cafe' });
+    expect(matchCategory('배달 치킨', categories)?.category.id).toBe('food');
+  });
+
+  it('수입 카테고리 키워드면 수입', () => {
+    expect(draft('월급 3000000 B')).toMatchObject({ type: 'income', accountId: 'bankB', categoryId: 'salary' });
+    expect(draft('수입 50000 중고거래')).toMatchObject({ type: 'income', categoryId: null });
+  });
+
+  it('취소·환불은 음수 지출', () => {
+    expect(draft('취소 12000 C 점심')).toMatchObject({ type: 'expense', amount: -12000, accountId: 'cardC', categoryId: 'food' });
+  });
+
+  it('이체: 계좌 하나면 그 계좌의 결제계좌에서 (카드 대금)', () => {
+    expect(draft('이체 350000 C')).toMatchObject({ type: 'transfer', accountId: 'bankA', toAccountId: 'cardC', categoryId: null });
+  });
+
+  it('이체: 계좌 둘이면 앞 → 뒤', () => {
+    expect(draft('이체 100000 A B')).toMatchObject({ type: 'transfer', accountId: 'bankA', toAccountId: 'bankB' });
+  });
+
+  it('충전: 수단의 머니 계좌로, 충전계좌에서', () => {
+    expect(draft('충전 50000 네페')).toMatchObject({ type: 'transfer', accountId: 'bankA', toAccountId: 'naverMoney', instrumentId: null });
+  });
+
+  it('실패: 금액 없음, 같은 계좌로 이체', () => {
+    expect(parse('점심 C', ctx)).toEqual({ ok: false, error: '금액을 찾지 못했어요' });
+    expect(parse('이체 1000 A', ctx).ok).toBe(false);
+  });
+
+  it('보관된 계좌는 인식하지 않음', () => {
+    const archived = { ...ctx, accounts: accounts.map((a) => (a.id === 'cardC' ? { ...a, archived: true } : a)) };
+    const r = parse('점심 12000 C', archived);
+    expect(r.ok && r.draft).toMatchObject({ accountId: 'bankA', memo: '점심 C' });
+  });
+
+  it('키워드 학습 후보는 메모 첫 단어', () => {
+    expect(keywordCandidate('마라탕 회식')).toBe('마라탕');
+    expect(keywordCandidate(null)).toBeNull();
+  });
+});

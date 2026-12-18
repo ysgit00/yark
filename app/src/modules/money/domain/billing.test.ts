@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { billingMonthOf, cardSummary, cutoffDate, payDate, ruleFor, unpaidUpTo } from './billing';
+import { cycle, tx } from './fixtures';
+
+const cardC = [cycle('cardC', 15)];
+
+describe('청구월', () => {
+  it('결제일 15일, 마감 전월 말일: 1월 사용분은 2/15 청구', () => {
+    expect(billingMonthOf(cardC, '2027-01-01')).toBe('2027-02');
+    expect(billingMonthOf(cardC, '2027-01-31')).toBe('2027-02');
+    expect(billingMonthOf(cardC, '2027-02-01')).toBe('2027-03');
+    expect(payDate(cardC, '2027-02')).toBe('2027-02-15');
+  });
+
+  it('첫 규칙 이전 달은 첫 규칙으로 계산', () => {
+    expect(ruleFor(cardC, '2026-06').payDay).toBe(15);
+    expect(billingMonthOf(cardC, '2026-12-20')).toBe('2027-01');
+  });
+
+  it('결제일 변경 첫 달: 이용기간이 늘거나 줄어도 빈틈·겹침 없이 배정', () => {
+    // 예전: 27일 결제, 마감 전월 10일 → 2027-03부터 15일 결제, 마감 전월 말일
+    const cycles = [cycle('c', 27, '2026-01', -1, 10), cycle('c', 15, '2027-03')];
+    expect(cutoffDate(cycles, '2027-02')).toBe('2027-01-10');
+    expect(cutoffDate(cycles, '2027-03')).toBe('2027-02-28');
+    expect(billingMonthOf(cycles, '2027-01-10')).toBe('2027-02');
+    expect(billingMonthOf(cycles, '2027-01-11')).toBe('2027-03'); // 1/11~2/28이 변경 첫 달(3월) 청구분
+    expect(billingMonthOf(cycles, '2027-02-28')).toBe('2027-03');
+    expect(billingMonthOf(cycles, '2027-03-01')).toBe('2027-04');
+    expect(payDate(cycles, '2027-02')).toBe('2027-02-27');
+    expect(payDate(cycles, '2027-03')).toBe('2027-03-15');
+  });
+
+  it('마감이 같은 달인 규칙 (결제 20일, 마감 당월 10일)', () => {
+    const cycles = [cycle('c', 20, '2027-01', 0, 10)];
+    expect(billingMonthOf(cycles, '2027-01-10')).toBe('2027-01');
+    expect(billingMonthOf(cycles, '2027-01-11')).toBe('2027-02');
+  });
+});
+
+describe('cardSummary', () => {
+  it('청구월별 청구액, 개시 잔액은 billingMonth로 지정', () => {
+    const { statements } = cardSummary('cardC', cardC, [
+      tx({ type: 'opening', amount: -300_000, accountId: 'cardC', billingMonth: '2027-01' }),
+      tx({ type: 'expense', amount: 12_000, accountId: 'cardC', date: '2027-01-03' }),
+      tx({ type: 'expense', amount: 8_000, accountId: 'cardC', date: '2027-01-20' }),
+      tx({ type: 'expense', amount: 5_000, accountId: 'cardC', date: '2027-02-02' }),
+      tx({ type: 'expense', amount: 99_999, accountId: 'cardD', date: '2027-01-03' }), // 다른 카드
+    ]);
+    expect(statements.map((s) => [s.month, s.charged, s.unpaid])).toEqual([
+      ['2027-01', 300_000, 300_000],
+      ['2027-02', 20_000, 20_000],
+      ['2027-03', 5_000, 5_000],
+    ]);
+  });
+
+  it('결제는 오래된 청구월부터 차감, 부분 즉시결제 포함', () => {
+    const summary = cardSummary('cardC', cardC, [
+      tx({ type: 'opening', amount: -300_000, accountId: 'cardC', billingMonth: '2027-01' }),
+      tx({ type: 'expense', amount: 20_000, accountId: 'cardC', date: '2027-01-03' }),
+      tx({ type: 'transfer', amount: 300_000, accountId: 'bankA', toAccountId: 'cardC', date: '2027-01-14' }),
+      tx({ type: 'transfer', amount: 5_000, accountId: 'bankA', toAccountId: 'cardC', date: '2027-01-20' }), // 즉시결제
+    ]);
+    expect(summary.statements.map((s) => [s.month, s.paid, s.unpaid])).toEqual([
+      ['2027-01', 300_000, 0],
+      ['2027-02', 5_000, 15_000],
+    ]);
+    expect(unpaidUpTo(summary, '2027-01')).toBe(0);
+    expect(unpaidUpTo(summary, '2027-02')).toBe(15_000);
+    expect(summary.credit).toBe(0);
+  });
+
+  it('환불은 그 청구월 청구액을 줄이고, 청구액보다 큰 환불·초과 결제는 크레딧', () => {
+    const summary = cardSummary('cardC', cardC, [
+      tx({ type: 'expense', amount: 10_000, accountId: 'cardC', date: '2027-01-03' }),
+      tx({ type: 'expense', amount: -3_000, accountId: 'cardC', date: '2027-01-05' }),
+      tx({ type: 'expense', amount: -1_000, accountId: 'cardC', date: '2027-02-05' }), // 3월분이 음수
+      tx({ type: 'transfer', amount: 7_000, accountId: 'bankA', toAccountId: 'cardC', date: '2027-02-14' }),
+    ]);
+    expect(summary.statements.map((s) => [s.month, s.charged, s.unpaid])).toEqual([
+      ['2027-02', 7_000, 0],
+      ['2027-03', -1_000, 0],
+    ]);
+    expect(summary.credit).toBe(1_000);
+  });
+});

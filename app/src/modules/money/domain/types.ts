@@ -1,0 +1,86 @@
+// 시트 행을 정규화한 도메인 타입. 날짜는 'YYYY-MM-DD', 월은 'YYYY-MM' 문자열, 금액은 원 단위 정수.
+
+export type AccountType = 'bank' | 'deposit' | 'savings' | 'credit_card' | 'postpaid' | 'brokerage';
+
+export interface Account {
+  id: string;
+  name: string;
+  type: AccountType;
+  aliases: string[];
+  /** 카드·후불: 대금 결제계좌, 페이머니: 충전계좌 */
+  linkedAccountId: string | null;
+  maturityDate: string | null;
+  sortOrder: number;
+  archived: boolean;
+}
+
+export interface Instrument {
+  id: string;
+  name: string;
+  kind: 'check_card' | 'easy_pay';
+  /** 이 수단만 적었을 때 돈이 빠져나가는 계좌 */
+  accountId: string;
+  aliases: string[];
+  sortOrder: number;
+  archived: boolean;
+}
+
+export type DayOfMonth = number | 'end';
+
+export interface CardCycle {
+  id: string;
+  accountId: string;
+  /** 이 청구월부터 적용 */
+  fromBillingMonth: string;
+  payDay: number;
+  /** 마감일이 청구월 기준 몇 달 전인지 (-1 = 전월) */
+  cutoffMonthOffset: number;
+  cutoffDay: DayOfMonth;
+}
+
+export interface Category {
+  id: string;
+  kind: 'expense' | 'income';
+  name: string;
+  icon: string;
+  keywords: string[];
+  monthlyBudget: number | null;
+  sortOrder: number;
+  archived: boolean;
+}
+
+export type TxType = 'expense' | 'income' | 'transfer' | 'opening' | 'adjust';
+
+export interface Transaction {
+  id: string;
+  date: string;
+  type: TxType;
+  /** expense는 양수가 지출, 음수가 환불. opening·adjust는 잔액에 더할 값(카드 부채는 음수) */
+  amount: number;
+  categoryId: string | null;
+  accountId: string;
+  toAccountId: string | null;
+  instrumentId: string | null;
+  memo: string | null;
+  /** 카드 청구월을 직접 지정할 때만 (개시 잔액, 카드사 처리 지연) */
+  billingMonth: string | null;
+  originalId: string | null;
+  recurringId: string | null;
+  createdAt: string;
+}
+
+export interface Recurring {
+  id: string;
+  name: string;
+  /** null이면 등록할 때 금액을 물어본다 */
+  amount: number | null;
+  dayOfMonth: DayOfMonth;
+  accountId: string;
+  instrumentId: string | null;
+  categoryId: string | null;
+  memo: string | null;
+  active: boolean;
+  skippedMonths: string[];
+}
+
+export const isCard = (a: Pick<Account, 'type'>) => a.type === 'credit_card' || a.type === 'postpaid';

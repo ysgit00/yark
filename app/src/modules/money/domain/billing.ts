@@ -1,0 +1,89 @@
+// 카드 청구월, 청구액, 결제 여부(이체 누계를 오래된 청구월부터 차감) 계산
+
+import { addMonths, dayOf, monthOf } from './dates';
+import { effects } from './balance';
+import type { CardCycle, Transaction } from './types';
+
+/** 청구월에 적용되는 규칙: fromBillingMonth ≤ 청구월인 것 중 가장 최근. 첫 규칙 이전 달은 첫 규칙을 쓴다 */
+export function ruleFor(cycles: CardCycle[], billingMonth: string): CardCycle {
+  const sorted = [...cycles].sort((a, b) => a.fromBillingMonth.localeCompare(b.fromBillingMonth));
+  if (sorted.length === 0) throw new Error('결제일 규칙이 없습니다');
+  let rule = sorted[0]!;
+  for (const c of sorted) if (c.fromBillingMonth <= billingMonth) rule = c;
+  return rule;
+}
+
+export function cutoffDate(cycles: CardCycle[], billingMonth: string): string {
+  const rule = ruleFor(cycles, billingMonth);
+  return dayOf(addMonths(billingMonth, rule.cutoffMonthOffset), rule.cutoffDay);
+}
+
+export function payDate(cycles: CardCycle[], billingMonth: string): string {
+  return dayOf(billingMonth, ruleFor(cycles, billingMonth).payDay);
+}
+
+/** 사용일이 속하는 청구월 = 사용일 이후 첫 마감일의 청구월. 결제일이 바뀐 첫 달도 그대로 처리된다 */
+export function billingMonthOf(cycles: CardCycle[], date: string): string {
+  let month = addMonths(monthOf(date), -1);
+  for (let i = 0; i < 24; i++, month = addMonths(month, 1)) {
+    if (cutoffDate(cycles, month) >= date) return month;
+  }
+  throw new Error(`청구월을 찾지 못했습니다: ${date}`);
+}
+
+export interface Statement {
+  month: string;
+  payDate: string;
+  /** 이 청구월에 청구된 금액 (환불 차감 후) */
+  charged: number;
+  paid: number;
+  unpaid: number;
+}
+
+export interface CardSummary {
+  statements: Statement[];
+  /** 청구액보다 더 낸 돈 */
+  credit: number;
+}
+
+/**
+ * 카드 계좌 하나의 청구월별 청구액과 결제 상태.
+ * - 카드로 들어온 이체 = 결제 (자동결제·즉시결제 모두)
+ * - 그 밖의 거래는 잔액을 줄인 만큼 청구 (지출, 음수 opening, 환불은 음수 청구)
+ * - 결제 누계와 음수 청구를 오래된 청구월부터 차감
+ */
+export function cardSummary(accountId: string, cycles: CardCycle[], transactions: Transaction[]): CardSummary {
+  const charges = new Map<string, number>();
+  let pool = 0;
+
+  for (const tx of transactions) {
+    for (const [id, delta] of effects(tx)) {
+      if (id !== accountId) continue;
+      if (tx.type === 'transfer' && tx.toAccountId === accountId) {
+        pool += delta;
+        continue;
+      }
+      const month = tx.billingMonth ?? billingMonthOf(cycles, tx.date);
+      charges.set(month, (charges.get(month) ?? 0) - delta);
+    }
+  }
+
+  const months = [...charges.keys()].sort();
+  for (const m of months) {
+    const c = charges.get(m)!;
+    if (c < 0) pool -= c;
+  }
+
+  const statements = months.map((month) => {
+    const charged = charges.get(month)!;
+    const paid = charged > 0 ? Math.min(pool, charged) : 0;
+    pool -= paid;
+    return { month, payDate: payDate(cycles, month), charged, paid, unpaid: Math.max(0, charged - paid) };
+  });
+
+  return { statements, credit: pool };
+}
+
+/** 아직 결제 안 된 금액 중 청구월이 upToMonth 이하인 것의 합 */
+export const unpaidUpTo = (summary: CardSummary, upToMonth: string) =>
+  summary.statements.filter((s) => s.month <= upToMonth).reduce((sum, s) => sum + s.unpaid, 0);
