@@ -70,21 +70,45 @@ function detectColumns(cells: string[]): Partial<Record<Col, number>> | null {
   return cols.date !== undefined && hasMoney ? cols : null;
 }
 
+type Separator = RegExp | string | 'csv';
+
 /**
- * 칸 구분자는 제목 줄로 정한다: 탭 → 공백 4칸(탭이 공백으로 바뀐 붙여넣기, 빈 칸도 자리를 지킨다) → 공백 2칸 이상
+ * 칸 구분자는 제목 줄로 정한다: 탭 → 쉼표(CSV 파일) → 공백 4칸(탭이 공백으로 바뀐 붙여넣기, 빈 칸도 자리를 지킨다) → 공백 2칸 이상
  */
-function separatorFor(header: string): RegExp | string {
+function separatorFor(header: string): Separator {
   if (header.includes('\t')) return '\t';
+  if (header.split(',').length >= 3) return 'csv';
   if (header.trim().split(/ {4}/).length >= 3) return / {4}/;
   return /\s{2,}/;
 }
-const splitCells = (line: string, sep: RegExp | string) => line.replace(/\s+$/, '').split(sep).map((c) => c.trim());
+
+/** CSV 한 줄: 따옴표 안의 쉼표("125,460")와 "" 이스케이프 */
+function splitCsv(line: string): string[] {
+  const cells: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') (cell += '"'), i++;
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') cells.push(cell), (cell = '');
+    else cell += ch;
+  }
+  cells.push(cell);
+  return cells;
+}
+
+const splitCells = (line: string, sep: Separator) =>
+  (sep === 'csv' ? splitCsv(line) : line.replace(/\s+$/, '').split(sep)).map((c) => c.trim());
 
 export function parseStatement(text: string): ParsedStatement {
-  const lines = text.split(/\r?\n/);
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   let cols: Partial<Record<Col, number>> | null = null;
   let width = 0;
-  let sep: RegExp | string = '\t';
+  let sep: Separator = '\t';
   const rows: StatementRow[] = [];
   const skipped: number[] = [];
 
@@ -101,7 +125,7 @@ export function parseStatement(text: string): ParsedStatement {
     const when = parseDateCell(cells[cols.date!] ?? '');
     if (!when) return; // 합계·안내 문구 등
     // 공백으로 나눌 때 내용 칸 안의 연속 공백 때문에 칸이 늘어나면 내용 칸으로 합친다
-    if (cells.length > width && cols.desc !== undefined) {
+    if (sep !== 'csv' && cells.length > width && cols.desc !== undefined) {
       const extra = cells.length - width;
       const d = cols.desc;
       cells = [...cells.slice(0, d), cells.slice(d, d + extra + 1).join(' '), ...cells.slice(d + extra + 1)];

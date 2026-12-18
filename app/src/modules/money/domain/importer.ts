@@ -1,4 +1,4 @@
-// 내역 행 → 거래 초안. 분류 순서: 가져오기 규칙 → 다른 계좌 이름(이체) → 카드 대금 입금 → 체크카드·결제수단 → 카테고리 키워드.
+// 내역 행 → 거래 초안. 분류 순서: 가져오기 규칙 → 다른 계좌 이름(이체) → 카드 대금 입금(제외) → 체크카드·결제수단 → 카테고리 키워드.
 // 중복: 같은 행을 다시 가져온 것(importKey) + 손으로 입력했거나 다른 내역에서 가져온 거래(날짜 ±1일·금액·계좌가 같은 것)
 
 import { balances } from './balance';
@@ -87,10 +87,12 @@ function classify(row: StatementRow, ctx: ImportContext): { draft: Draft; reason
   const other = ctx.accounts.find((a) => a.id !== source && squash(a.name).length >= 3 && squashed.includes(squash(a.name)));
   if (other) return transfer(other.id, `계좌 '${other.name}'`);
 
-  // 3. 카드로 들어온 돈: 대금 납부·미리 입금이면 결제계좌에서 온 이체, 그 밖에는 결제 취소(아래 음수 지출)
+  // 3. 카드로 들어온 대금 납부·미리 입금은 제외: 은행에서는 여러 건을 묶어 한 번에 빠지므로 은행 내역의 이체가 기준.
+  //    (체크하면 결제계좌에서 온 이체로 저장) 그 밖에 들어온 돈은 결제 취소 → 아래에서 음수 지출
   const sourceAccount = ctx.accounts.find((a) => a.id === source);
-  if (sourceAccount && isCard(sourceAccount) && row.amount > 0 && /입금|결제|납부/.test(text) && sourceAccount.linkedAccountId) {
-    return transfer(sourceAccount.linkedAccountId, '카드 대금 입금');
+  if (sourceAccount && isCard(sourceAccount) && row.amount > 0 && /입금|결제|납부/.test(text)) {
+    const other = sourceAccount.linkedAccountId;
+    if (other) return { ...transfer(other, '카드 대금은 은행 내역의 이체로 가져와요'), ignored: true };
   }
 
   // 4. 결제수단: 이 계좌의 체크카드(구분에 '체크'), 또는 이름이 들어 있는 수단

@@ -149,7 +149,7 @@ describe('카드 내역', () => {
     ]);
   });
 
-  it('사용은 카드 지출, 미리 입금은 결제계좌에서 온 이체, 취소는 음수 지출', () => {
+  it('사용은 카드 지출, 미리 입금은 제외(체크하면 결제계좌에서 온 이체), 취소는 음수 지출', () => {
     const list = buildCandidates(parseStatement(CARD).rows, cardCtx());
     expect(list.map((c) => [c.draft.type, c.draft.amount, c.draft.accountId, c.draft.toAccountId])).toEqual([
       ['expense', 17281, 'cardC', null],
@@ -159,12 +159,24 @@ describe('카드 내역', () => {
       ['expense', -29640, 'cardC', null],
     ]);
     expect(list[3]!.draft.categoryId).toBe('food');
+    expect(list.map((c) => c.status)).toEqual(['new', 'ignored', 'new', 'new', 'new']);
   });
 
-  it('은행 내역에서 이미 가져온 카드 대금 이체는 카드 내역에서 중복으로 본다', () => {
-    const fromBank = tx({ type: 'transfer', amount: 17281, accountId: 'bankA', toAccountId: 'cardC', date: '2027-01-03', importKey: 'bankA|2027-01-03|...' });
-    const list = buildCandidates(parseStatement(CARD).rows, cardCtx({ transactions: [fromBank] }));
-    expect(list[1]).toMatchObject({ status: 'duplicate', reason: '이미 입력한 거래와 같음' });
+  it('다른 내역에서 가져온 거래와 같은 방향·금액이면 중복 (카드 사용 ↔ 손 입력)', () => {
+    const manual = tx({ type: 'expense', amount: 8106, accountId: 'cardC', date: '2027-01-06' });
+    const list = buildCandidates(parseStatement(CARD).rows, cardCtx({ transactions: [manual] }));
+    expect(list[2]).toMatchObject({ status: 'duplicate', reason: '이미 입력한 거래와 같음' });
+  });
+
+  it('CSV 파일(쉼표, 따옴표 안 쉼표, BOM, 빈 끝 칸)', () => {
+    const csv = '\uFEFF이용일자,구분,이용가맹점,이용금액(원),취소일자\r\n2027-01-03,이용,"식당, 본점","125,460",\r\n2027-01-04,취소/할인,복지포인트,-14000,2027-01-04\r\n';
+    const { rows } = parseStatement(csv);
+    expect(rows.map((r) => [r.date, r.kind, r.desc, r.amount])).toEqual([
+      ['2027-01-03', '이용', '식당, 본점', -125460],
+      ['2027-01-04', '취소/할인', '복지포인트', 14000],
+    ]);
+    const list = buildCandidates(rows, cardCtx());
+    expect(list.map((c) => [c.draft.type, c.draft.amount])).toEqual([['expense', 125460], ['expense', -14000]]);
   });
 
   it('잔액 칸이 비어 있으면 개시 잔액·잔액 비교를 하지 않는다', () => {
