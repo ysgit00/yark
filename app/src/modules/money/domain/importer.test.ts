@@ -192,3 +192,28 @@ it('결제수단 별칭은 가게 이름과 겹치므로 가져오기에서 쓰�
   const list = buildCandidates(rows, ctx({ sourceAccountId: 'cardC' }));
   expect(list.map((c) => c.draft.instrumentId)).toEqual([null, 'naverpay']);
 });
+
+it('날짜에 구분자가 없고 시간이 따로 있으며 적요가 거래 종류인 은행 양식', () => {
+  const text = `거래일자    거래시간    적요    출금(원)    입금(원)    내용    잔액(원)    거래점
+20270105    8:43:46    체크카드    0    8,800    택시_선    100,000    본점
+20270105    8:43:45    체크카드    8,800    0    택시_선    91,200    본점
+20270104    18:00:47    카드결제    48,680    0    후불교통    100,000    본점`;
+  const { rows } = parseStatement(text);
+  expect(rows.map((r) => [r.date, r.time, r.kind, r.desc, r.amount, r.balance])).toEqual([
+    ['2027-01-05', '08:43:46', '체크카드', '택시_선', 8800, 100000],
+    ['2027-01-05', '08:43:45', '체크카드', '택시_선', -8800, 91200],
+    ['2027-01-04', '18:00:47', '카드결제', '후불교통', -48680, 100000],
+  ]);
+  // 체크카드 결제·취소 한 쌍은 지출과 음수 지출, 계좌 이름(후불교통)이 들어 있으면 이체
+  const list = buildCandidates(rows, ctx());
+  expect(list.map((c) => [c.row.time, c.draft.type, c.draft.amount, c.draft.instrumentId, c.draft.toAccountId])).toEqual([
+    ['18:00:47', 'transfer', 48680, null, 'transit'],
+    ['08:43:45', 'expense', 8800, 'checkA', null],
+    ['08:43:46', 'expense', -8800, 'checkA', null],
+  ]);
+});
+
+it('적요만 있고 내용 칸이 없으면 적요가 내용', () => {
+  const { rows } = parseStatement('거래일\t적요\t출금\t입금\n2027.01.02\t편의점\t1000\t0');
+  expect(rows[0]).toMatchObject({ kind: '', desc: '편의점' });
+});

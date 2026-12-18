@@ -22,7 +22,7 @@ export interface ParsedStatement {
   error: string | null;
 }
 
-type Col = 'date' | 'kind' | 'desc' | 'out' | 'in' | 'amount' | 'balance';
+type Col = 'date' | 'time' | 'kind' | 'desc' | 'out' | 'in' | 'amount' | 'balance';
 
 // 위에서부터 먼저 맞는 것으로 정한다 ('출금금액'은 amount보다 out이 먼저)
 const COLUMN_PATTERNS: [Col, RegExp][] = [
@@ -30,19 +30,26 @@ const COLUMN_PATTERNS: [Col, RegExp][] = [
   ['out', /출금|찾으신|지급/],
   ['in', /입금|맡기신/],
   ['date', /일시|일자|거래일|이용일|승인일|사용일|날짜/],
-  ['kind', /구분|거래종류/],
+  ['time', /시간|시각/],
+  // 적요는 '내용' 칸이 따로 있으면 거래 종류(예: 체크카드·펌뱅킹 이체), 없으면 내용으로 쓴다 (detectColumns)
+  ['kind', /구분|거래종류|적요/],
   ['desc', /기재내용|적요|내용|내역|가맹점|이용처|사용처/],
 ];
 // 금액 칸이 여럿이면 실제 청구되는 원화 금액을 고른다 (카드: 이용총액은 할인 전·외화일 수 있음)
 const AMOUNT_PATTERNS = [/내실|청구금액|결제금액|결제원금/, /이용금액|승인금액|금액|총액/];
 
-const DATE = /^(\d{2,4})[.\-/](\d{1,2})[.\-/](\d{1,2})(?:\s+(\d{1,2}:\d{2}(?::\d{2})?))?/;
+// 2027.01.05 / 2027-01-05 / 27/1/5 / 20270105, 뒤에 시각이 붙을 수 있음
+const DATE = /^(?:(\d{2,4})[.\-/](\d{1,2})[.\-/](\d{1,2})|(\d{4})(\d{2})(\d{2}))(?:\s+(\d{1,2}:\d{2}(?::\d{2})?))?/;
+
+/** 정렬되도록 시를 두 자리로 (8:43:46 → 08:43:46) */
+const padTime = (t: string | undefined) => (t ? t.trim().padStart(t.trim().indexOf(':') === 1 ? t.trim().length + 1 : 0, '0') : null);
 
 function parseDateCell(cell: string): { date: string; time: string | null } | null {
   const m = DATE.exec(cell.trim());
   if (!m) return null;
-  const year = m[1]!.length === 2 ? `20${m[1]}` : m[1]!;
-  return { date: `${year}-${m[2]!.padStart(2, '0')}-${m[3]!.padStart(2, '0')}`, time: m[4] ?? null };
+  const [y, mo, d] = m[1] ? [m[1], m[2]!, m[3]!] : [m[4]!, m[5]!, m[6]!];
+  const year = y.length === 2 ? `20${y}` : y;
+  return { date: `${year}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`, time: padTime(m[7]) };
 }
 
 function parseNumber(cell: string | undefined): number | null {
@@ -58,6 +65,10 @@ function detectColumns(cells: string[]): Partial<Record<Col, number>> | null {
     const hit = COLUMN_PATTERNS.find(([col, re]) => cols[col] === undefined && re.test(cell));
     if (hit) cols[hit[0]] = i;
   });
+  if (cols.desc === undefined && cols.kind !== undefined && /적요/.test(cells[cols.kind]!)) {
+    cols.desc = cols.kind;
+    delete cols.kind;
+  }
   const taken = new Set(Object.values(cols));
   for (const re of AMOUNT_PATTERNS) {
     const i = cells.findIndex((cell, j) => !taken.has(j) && re.test(cell));
@@ -138,8 +149,10 @@ export function parseStatement(text: string): ParsedStatement {
       skipped.push(index + 1);
       return;
     }
+    const time = cols.time !== undefined && /^\d{1,2}:\d{2}/.test(cells[cols.time] ?? '') ? padTime(cells[cols.time]) : when.time;
     rows.push({
       ...when,
+      time,
       kind: cols.kind !== undefined ? (cells[cols.kind] ?? '') : '',
       desc: (cols.desc !== undefined ? (cells[cols.desc] ?? '') : '').replace(/\s+/g, ' ').trim(),
       amount,
