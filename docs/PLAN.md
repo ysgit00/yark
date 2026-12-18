@@ -15,7 +15,7 @@
 
 ## 아키텍처 (결정)
 ```
-PWA (Vue 3 + Vant + Vite + TypeScript, Cloudflare Pages)
+PWA (Vue 3 + Vant + Vite + TypeScript, GitHub Pages)
  ├─ domain/: 잔액·청구월·카드값 차감·제안·파서 (순수 함수 + 테스트)
  └─ 앱을 열면 전체 데이터를 받아 메모리에 두고, localStorage에 캐시
    ↕ POST JSON (Content-Type: text/plain → CORS preflight 회피)

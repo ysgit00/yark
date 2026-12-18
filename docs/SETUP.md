@@ -51,20 +51,16 @@ YARK_API_URL='<웹앱 URL>' YARK_TOKEN='<API_TOKEN>' npm run seed
   - 예: 카드 대금 중 1월 결제일에 빠져나갈 금액 → `amount: -350000, billingMonth: 2027-01`
   - 앱의 자산 탭에서 계좌를 누르고 **개시 잔액 입력**으로 넣을 수도 있다
 
-## 6. 앱 배포 (Cloudflare Pages)
-방법 A — GitHub 연결 (push하면 자동 배포)
-1. Cloudflare 대시보드 → Workers & Pages → 만들기 → Pages → Git에 연결 → 이 저장소 선택
-2. 빌드 설정: 루트 디렉터리 `app`, 빌드 명령 `npm ci && npm run build`, 출력 디렉터리 `dist`
-3. 프로덕션 브랜치는 `main` (`mvp`를 병합한 뒤)
+## 6. 앱 배포 (GitHub Pages)
+`main`에 push하면 `.github/workflows/deploy.yml`이 테스트·타입 검사·빌드 후 배포한다.
 
-방법 B — 직접 올리기
-```bash
-cd app && npm run build
-npx wrangler login
-npx wrangler pages deploy dist --project-name yark
-```
+처음 한 번: 저장소 **Settings → Pages → Build and deployment → Source: GitHub Actions**
+(설정 전 첫 실행은 실패하므로, 설정 후 Actions 탭에서 **Re-run** 하거나 다시 push)
 
-배포 주소(`https://yark.pages.dev` 등)를 Android Chrome으로 열고
+- 주소: `https://<GitHub 아이디>.github.io/yark/`
+- 앱은 상대 경로(`base: './'`)로 빌드되어 하위 경로든 루트 도메인(Cloudflare Pages 등)이든 그대로 동작한다
+
+배포 주소를 Android Chrome으로 열고
 1. 웹앱 주소와 API 토큰 입력 → 연결 (토큰은 이 기기에만 저장됨)
 2. Chrome 메뉴 → **홈 화면에 추가** (앱 설치). 아이콘을 길게 누르면 "빠른 입력" 바로가기
 
