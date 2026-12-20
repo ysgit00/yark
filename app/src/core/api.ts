@@ -1,5 +1,6 @@
 // Apps Script 저장 API 호출. 주소와 토큰은 첫 실행 때 입력받아 localStorage에 둔다.
 
+import { ref } from 'vue';
 import type { Row } from './schema';
 
 const KEY = 'yark:connection';
@@ -9,8 +10,14 @@ export interface Connection {
   token: string;
 }
 
-export const getConnection = (): Connection | null => JSON.parse(localStorage.getItem(KEY) ?? 'null');
-export const setConnection = (c: Connection) => localStorage.setItem(KEY, JSON.stringify(c));
+const read = (): Connection | null => JSON.parse(localStorage.getItem(KEY) ?? 'null');
+/** 화면이 연결 여부를 따라 바뀌도록 반응형으로 둔다 (localStorage는 반응형이 아님) */
+export const connection = ref<Connection | null>(read());
+export const getConnection = () => connection.value;
+export const setConnection = (c: Connection) => {
+  localStorage.setItem(KEY, JSON.stringify(c));
+  connection.value = c;
+};
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   const conn = getConnection();
