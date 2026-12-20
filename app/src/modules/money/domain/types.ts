@@ -1,6 +1,6 @@
 // 시트 행을 정규화한 도메인 타입. 날짜는 'YYYY-MM-DD', 월은 'YYYY-MM' 문자열, 금액은 원 단위 정수.
 
-export type AccountType = 'bank' | 'deposit' | 'savings' | 'credit_card' | 'postpaid' | 'brokerage';
+export type AccountType = 'bank' | 'deposit' | 'savings' | 'credit_card' | 'postpaid' | 'brokerage' | 'loan';
 
 export interface Account {
   id: string;
@@ -86,3 +86,5 @@ export interface Recurring {
 }
 
 export const isCard = (a: Pick<Account, 'type'>) => a.type === 'credit_card' || a.type === 'postpaid';
+/** 잔액이 음수로 쌓이는 빚: 카드·후불·대출. 화면에서는 갚을 금액을 양수로 보여 주고 입력받는다 */
+export const isDebt = (a: Pick<Account, 'type'>) => isCard(a) || a.type === 'loan';

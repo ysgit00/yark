@@ -3,7 +3,7 @@ import { showToast } from 'vant';
 import { computed, ref } from 'vue';
 import { go } from '../../../core/router';
 import { adjustmentFor } from '../domain/balance';
-import type { Account } from '../domain/types';
+import { isCard, isDebt, type Account } from '../domain/types';
 import { openNew } from '../editor';
 import { formatWon } from '../format';
 import { accounts, balanceMap, cards, emptyDraft, saveTransaction, settings, today } from '../useMoney';
@@ -14,10 +14,10 @@ const groups = computed(() => [
   { title: '입출금', items: active.value.filter((a) => a.type === 'bank') },
   { title: '카드·후불', items: active.value.filter((a) => a.type === 'credit_card' || a.type === 'postpaid') },
   { title: '예적금·증권', items: active.value.filter((a) => ['deposit', 'savings', 'brokerage'].includes(a.type)) },
+  { title: '대출', items: active.value.filter((a) => a.type === 'loan') },
 ].filter((g) => g.items.length));
 const netWorth = computed(() => active.value.reduce((sum, a) => sum + balance(a), 0));
 const cardDue = (a: Account) => cards.value.find((c) => c.account.id === a.id);
-const isCard = (a: Account) => a.type === 'credit_card' || a.type === 'postpaid';
 
 // 계좌를 누르면: 개시 잔액 입력 또는 실제 잔액 맞추기
 const selected = ref<Account | null>(null);
@@ -28,16 +28,16 @@ function openingFor(a: Account) {
   const start = settings.value.startDate ?? today.value;
   openNew(
     emptyDraft({ type: 'opening', accountId: a.id, date: start, categoryId: null, billingMonth: isCard(a) ? start.slice(0, 7) : null }),
-    isCard(a) ? `${a.name} 미결제 금액 (청구월별로 한 건씩)` : `${a.name} 개시 잔액`,
+    isCard(a) ? `${a.name} 미결제 금액 (청구월별로 한 건씩)` : a.type === 'loan' ? `${a.name} 남은 원금` : `${a.name} 개시 잔액`,
   );
 }
 
 async function adjust() {
   const a = selected.value;
   if (!a || actual.value.trim() === '') return;
-  // 카드는 갚을 돈을 양수로 입력받아 음수 잔액과 비교
+  // 카드·대출은 갚을 돈을 양수로 입력받아 음수 잔액과 비교
   const value = Number(actual.value);
-  const target = isCard(a) ? -Math.abs(value) : value;
+  const target = isDebt(a) ? -Math.abs(value) : value;
   const delta = adjustmentFor(balance(a), target);
   selected.value = null;
   actual.value = '';
@@ -56,7 +56,7 @@ async function adjust() {
   <van-cell-group v-for="g in groups" :key="g.title" inset :title="g.title">
     <van-cell v-for="a in g.items" :key="a.id" :title="a.name" clickable @click="selected = a">
       <template #value>
-        <div>{{ formatWon(isCard(a) ? -balance(a) || 0 : balance(a)) }}</div>
+        <div>{{ formatWon(isDebt(a) ? -balance(a) || 0 : balance(a)) }}</div>
         <div v-if="cardDue(a)" class="muted">
           이번 달 {{ formatWon(cardDue(a)!.dueThisMonth) }} · 다음 달 {{ formatWon(cardDue(a)!.dueNextMonth) }}
         </div>
@@ -70,7 +70,7 @@ async function adjust() {
   </div>
 
   <van-dialog :show="selected !== null" :title="selected?.name" show-cancel-button confirm-button-text="잔액 맞추기" @confirm="adjust" @cancel="selected = null">
-    <van-field v-model="actual" type="number" :label="selected && isCard(selected) ? '실제 갚을 금액' : '실제 잔액'" placeholder="앱·통장에 보이는 금액" />
+    <van-field v-model="actual" type="number" :label="selected && isDebt(selected) ? (isCard(selected) ? '실제 갚을 금액' : '남은 원금') : '실제 잔액'" placeholder="앱·통장에 보이는 금액" />
     <div class="dialog-link"><van-button size="small" plain @click="selected && openingFor(selected)">개시 잔액 입력</van-button></div>
   </van-dialog>
 </template>

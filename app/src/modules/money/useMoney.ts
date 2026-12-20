@@ -77,3 +77,5 @@ export const isCardAccount = (id: string | null) => {
   const t = accountById(id)?.type;
   return t === 'credit_card' || t === 'postpaid';
 };
+/** 카드·후불·대출: 개시 잔액을 갚을 금액(양수)으로 입력받는다 */
+export const isDebtAccount = (id: string | null) => isCardAccount(id) || accountById(id)?.type === 'loan';

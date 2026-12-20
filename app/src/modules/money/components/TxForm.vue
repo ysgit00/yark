@@ -2,13 +2,13 @@
 // 거래 입력·수정 폼. 채팅 파싱 결과, 제안 카드, 내역 수정이 모두 이 폼을 거친다.
 import { computed, reactive, ref } from 'vue';
 import type { Draft } from '../domain/parser';
-import { accounts, categories, instruments, isCardAccount } from '../useMoney';
+import { accounts, categories, instruments, isCardAccount, isDebtAccount } from '../useMoney';
 
 const props = defineProps<{ draft: Draft; title?: string }>();
 const emit = defineEmits<{ save: [draft: Draft]; cancel: [] }>();
 
 // 카드의 개시 잔액은 저장값이 음수(갚을 돈)지만 입력은 양수로 받는다
-const flip = (d: Draft) => d.type === 'opening' && isCardAccount(d.accountId);
+const flip = (d: Draft) => d.type === 'opening' && isDebtAccount(d.accountId);
 const form = reactive<Draft>({ ...props.draft });
 const initial = flip(props.draft) ? -props.draft.amount : props.draft.amount;
 const amount = ref(initial ? String(initial) : ''); // 0이면 비워 두고 바로 입력
