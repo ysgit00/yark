@@ -46,6 +46,15 @@ describe('parseStatement', () => {
     expect(rows).toEqual([expect.objectContaining({ date: '2027-01-03', desc: '택시', amount: -12300, balance: null })]);
   });
 
+  it('페이 내역처럼 금액에 +/− 부호가 붙어 있으면 부호 그대로 (+ 들어옴, − 나감)', () => {
+    const pay = `날짜\t사용처\t금액\t상태
+2026-12-03 21:03:43\t친구A\t+5,583원\t
+2026-12-02 13:13:39\t상품 구매\t-32,900원\t`;
+    const { rows, skipped } = parseStatement(pay);
+    expect(skipped).toEqual([]);
+    expect(rows.map((r) => [r.time, r.amount])).toEqual([['21:03:43', 5583], ['13:13:39', -32900]]);
+  });
+
   it('제목 줄이 없으면 오류', () => {
     expect(parseStatement('그냥 아무 글').error).not.toBeNull();
   });

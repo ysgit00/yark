@@ -56,7 +56,7 @@ function parseNumber(cell: string | undefined): number | null {
   if (cell === undefined) return null;
   const t = cell.replace(/[,\s원]/g, '');
   if (t === '' || t === '-') return 0;
-  return /^-?\d+$/.test(t) ? Number(t) : null;
+  return /^[-+]?\d+$/.test(t) ? Number(t) : null;
 }
 
 function detectColumns(cells: string[]): Partial<Record<Col, number>> | null {
@@ -122,6 +122,8 @@ export function parseStatement(text: string): ParsedStatement {
   let sep: Separator = '\t';
   const rows: StatementRow[] = [];
   const skipped: number[] = [];
+  // 금액 칸 하나: 보통 카드 내역처럼 양수 = 사용. '+'가 붙은 값이 있으면 페이 내역처럼 부호 그대로(+ 들어옴, − 나감)
+  let signed = false;
 
   lines.forEach((line, index) => {
     if (!line.trim()) return;
@@ -144,6 +146,7 @@ export function parseStatement(text: string): ParsedStatement {
     const out = parseNumber(cols.out !== undefined ? cells[cols.out] : undefined);
     const inn = parseNumber(cols.in !== undefined ? cells[cols.in] : undefined);
     const amt = parseNumber(cols.amount !== undefined ? cells[cols.amount] : undefined);
+    if (cols.amount !== undefined && /^\s*\+/.test(cells[cols.amount] ?? '')) signed = true;
     const amount = cols.out !== undefined || cols.in !== undefined ? (inn ?? 0) - (out ?? 0) : amt === null ? null : -amt;
     if (amount === null || (cols.out !== undefined && out === null) || (cols.in !== undefined && inn === null)) {
       skipped.push(index + 1);
@@ -162,6 +165,9 @@ export function parseStatement(text: string): ParsedStatement {
       seq: 0,
     });
   });
+
+  if (signed && cols && (cols as Partial<Record<Col, number>>).out === undefined && (cols as Partial<Record<Col, number>>).in === undefined)
+    rows.forEach((r) => (r.amount = -r.amount));
 
   // 원문 정렬 방향: 첫 행이 마지막 행보다 늦으면 최신순
   const newestFirst = rows.length > 1 && rows[0]!.date > rows.at(-1)!.date;
