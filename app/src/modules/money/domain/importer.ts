@@ -29,7 +29,10 @@ export interface ImportContext {
   defaultExpenseCategoryId: string | null;
 }
 
-export type CandidateStatus = 'new' | 'duplicate' | 'before_start' | 'ignored';
+export type CandidateStatus = 'new' | 'amend' | 'duplicate' | 'before_start' | 'ignored';
+
+/** 손으로 입력한 금액과 내역 금액이 이만큼 안에서 다르면 같은 결제로 본다 (카드 결제일 할인, 포인트 차감) */
+export const AMEND_TOLERANCE = 0.02;
 
 export interface Candidate {
   row: StatementRow;
@@ -38,6 +41,8 @@ export interface Candidate {
   status: CandidateStatus;
   /** 어떤 근거로 분류했는지 (화면 표시용) */
   reason: string;
+  /** status 'amend': 금액을 고칠 기존 거래. draft는 그 거래에 내역 금액·importKey를 넣은 것 */
+  amends?: Transaction;
 }
 
 export const importKeyOf = (sourceAccountId: string, r: StatementRow) =>
@@ -122,27 +127,24 @@ export function buildCandidates(rows: StatementRow[], ctx: ImportContext): Candi
   const source = ctx.sourceAccountId;
   const imported = new Set(ctx.transactions.map((t) => t.importKey).filter(Boolean));
   // 이 내역 밖에서 생긴 같은 거래: 손으로 입력한 것 + 다른 계좌 내역에서 가져온 이체(은행 쪽 카드 대금 등).
-  // 날짜|금액 → 남은 개수만큼 짝지음 (같은 날 같은 금액이 여러 건이어도 정확히)
-  const manual = new Map<string, number>();
-  for (const t of ctx.transactions) {
-    const effect = effectOn(t, source);
-    if (effect === null || t.importKey?.startsWith(`${source}|`)) continue;
-    const key = `${t.date}|${effect}`;
-    manual.set(key, (manual.get(key) ?? 0) + 1);
-  }
-  const takeManual = (date: string, amount: number) => {
-    for (const d of [date, addDays(date, -1), addDays(date, 1)]) {
-      const key = `${d}|${amount}`;
-      const n = manual.get(key) ?? 0;
-      if (n > 0) {
-        manual.set(key, n - 1);
-        return true;
-      }
+  // 한 거래는 내역 한 행하고만 짝짓는다
+  const others = ctx.transactions
+    .map((t) => ({ t, effect: effectOn(t, source) }))
+    .filter((o): o is { t: Transaction; effect: number } => o.effect !== null && !o.t.importKey?.startsWith(`${source}|`));
+  const used = new Set<string>();
+  const find = (row: StatementRow, ok: (o: { t: Transaction; effect: number }) => boolean) => {
+    for (const d of [row.date, addDays(row.date, -1), addDays(row.date, 1)]) {
+      const hit = others.find((o) => !used.has(o.t.id) && o.t.date === d && ok(o));
+      if (hit) return used.add(hit.t.id), hit.t;
     }
-    return false;
+    return null;
   };
+  // 금액이 조금 다른 짝: 손으로 입력한 지출·수입만 (가져온 거래·이체는 다른 내역 기준이라 건드리지 않는다)
+  const near = (row: StatementRow) => (o: { t: Transaction; effect: number }) =>
+    !o.t.importKey && (o.t.type === 'expense' || o.t.type === 'income') &&
+    Math.sign(o.effect) === Math.sign(row.amount) && Math.abs(o.effect - row.amount) <= Math.abs(row.amount) * AMEND_TOLERANCE;
 
-  return chronological(rows).map((row) => {
+  const list = chronological(rows).map((row): Candidate => {
     const { draft, reason, ignored } = classify(row, ctx);
     const importKey = draft.importKey!;
     let status: CandidateStatus = 'new';
@@ -150,9 +152,18 @@ export function buildCandidates(rows: StatementRow[], ctx: ImportContext): Candi
     if (row.date < ctx.startDate) status = 'before_start';
     else if (imported.has(importKey)) [status, why] = ['duplicate', '이미 가져온 행'];
     else if (ignored) status = 'ignored';
-    else if (row.amount !== 0 && takeManual(row.date, row.amount)) [status, why] = ['duplicate', '이미 입력한 거래와 같음'];
-    if (row.amount === 0 && status === 'new') [status, why] = ['ignored', '금액 0'];
+    else if (row.amount === 0) [status, why] = ['ignored', '금액 0'];
+    else if (find(row, (o) => o.effect === row.amount)) [status, why] = ['duplicate', '이미 입력한 거래와 같음'];
     return { row, importKey, draft, status, reason: why };
+  });
+  // 정확히 같은 금액을 모두 짝지은 뒤에, 남은 새 거래를 금액이 조금 다른 입력 거래와 짝짓는다
+  return list.map((c) => {
+    if (c.status !== 'new') return c;
+    const t = find(c.row, near(c.row));
+    if (!t) return c;
+    const { id: _id, createdAt: _at, ...rest } = t;
+    const amount = t.type === 'expense' ? -c.row.amount : c.row.amount;
+    return { ...c, status: 'amend', amends: t, draft: { ...rest, amount, importKey: c.importKey }, reason: `입력 ${Math.abs(t.amount).toLocaleString()} → ${Math.abs(amount).toLocaleString()}원` };
   });
 }
 

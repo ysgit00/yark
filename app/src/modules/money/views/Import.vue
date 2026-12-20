@@ -12,7 +12,7 @@ import TxForm from '../components/TxForm.vue';
 import { formatDate, formatWon } from '../format';
 import { accountById, accounts, categories, categoryById, instruments, settings, transactions } from '../useMoney';
 
-const STATUS: Record<Candidate['status'], string> = { new: '새 거래', duplicate: '중복', before_start: '시작일 전', ignored: '제외' };
+const STATUS: Record<Candidate['status'], string> = { new: '새 거래', amend: '금액 수정', duplicate: '중복', before_start: '시작일 전', ignored: '제외' };
 
 const sourceId = ref(settings.value.defaultAccountId ?? accounts.value[0]?.id ?? '');
 const text = ref('');
@@ -40,7 +40,7 @@ const candidates = computed(() =>
     ? buildCandidates(parsed.value.rows, context.value).map((c) => ({ ...c, draft: edits.get(c.importKey) ?? c.draft }))
     : [],
 );
-const isPicked = (c: Candidate) => picked.get(c.importKey) ?? c.status === 'new';
+const isPicked = (c: Candidate) => picked.get(c.importKey) ?? (c.status === 'new' || c.status === 'amend');
 const chosen = computed(() => candidates.value.filter(isPicked));
 const counts = computed(() => {
   const n: Record<string, number> = {};
@@ -53,9 +53,10 @@ const opening = computed(() => (parsed.value ? openingFromStatement(parsed.value
 // 저장했을 때의 잔액을 미리 계산해 내역의 잔액과 비교
 const preview = computed(() => {
   if (!parsed.value) return null;
-  const extra: Transaction[] = chosen.value.map((c) => ({ ...c.draft, id: c.importKey, createdAt: '' }));
+  const extra: Transaction[] = chosen.value.map((c) => ({ ...c.draft, id: c.amends?.id ?? c.importKey, createdAt: '' }));
   if (opening.value !== null && withOpening.value) extra.push(openingTx());
-  return balanceGap(parsed.value.rows, sourceId.value, [...transactions.value, ...extra]);
+  const replaced = new Set(chosen.value.map((c) => c.amends?.id));
+  return balanceGap(parsed.value.rows, sourceId.value, [...transactions.value.filter((t) => !replaced.has(t.id)), ...extra]);
 });
 
 function openingTx(): Transaction {
@@ -130,7 +131,10 @@ async function commit() {
   if (!list.length && !addOpening) return showToast('저장할 행이 없어요');
   const now = Date.now();
   // 같은 날짜 안에서 원문 순서가 유지되도록 생성 시각을 1ms씩 늘린다
-  const txs = list.map((c, i) => ({ ...c.draft, id: uuid(), createdAt: new Date(now + i).toISOString() }));
+  // 금액 수정은 기존 거래를 그대로 두고 금액·importKey만 바꾼다
+  const txs = list.map((c, i) =>
+    c.amends ? { ...c.draft, id: c.amends.id, createdAt: c.amends.createdAt } : { ...c.draft, id: uuid(), createdAt: new Date(now + i).toISOString() },
+  );
   if (addOpening) txs.unshift(openingTx());
   await save('transactions', txs);
   showToast(`${txs.length}건 저장했어요`);
@@ -157,6 +161,7 @@ async function commit() {
     <p class="hint">
       은행·카드 앱이나 웹의 거래내역 표를 제목 줄까지 복사해 붙여 넣으세요. 저장 전에 분류를 확인하고 고칠 수 있어요.
       이미 가져온 행과 직접 입력한 거래(같은 금액, 날짜 ±1일)는 중복으로 표시돼요.
+      직접 입력한 금액과 2% 안에서 다르면(카드 할인·포인트) 같은 결제로 보고 금액만 내역대로 고쳐요.
     </p>
   </template>
 

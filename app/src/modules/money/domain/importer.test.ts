@@ -177,6 +177,26 @@ describe('카드 내역', () => {
     expect(list[2]).toMatchObject({ status: 'duplicate', reason: '이미 입력한 거래와 같음' });
   });
 
+  it('손으로 입력한 금액과 2% 안에서 다르면 같은 결제로 보고 금액을 고친다 (결제일 할인)', () => {
+    const manual = tx({ id: 'm1', type: 'expense', amount: 30000, accountId: 'cardC', categoryId: 'food', memo: '팀 점심', date: '2027-01-09' });
+    const list = buildCandidates(parseStatement(CARD).rows, cardCtx({ transactions: [manual] }));
+    expect(list[3]).toMatchObject({ status: 'amend', amends: { id: 'm1' }, reason: '입력 30,000 → 29,640원' });
+    expect(list[3]!.draft).toMatchObject({ amount: 29640, memo: '팀 점심', categoryId: 'food', importKey: list[3]!.importKey });
+    // 취소 행(반대 방향)은 짝짓지 않는다
+    expect(list[4]!.status).toBe('new');
+  });
+
+  it('금액이 정확히 같은 짝이 먼저, 2%를 넘게 다르거나 가져온 거래면 고치지 않는다', () => {
+    const exact = tx({ id: 'e', type: 'expense', amount: 29640, accountId: 'cardC', date: '2027-01-09' });
+    const near = tx({ id: 'n', type: 'expense', amount: 30000, accountId: 'cardC', date: '2027-01-09' });
+    const list = buildCandidates(parseStatement(CARD).rows, cardCtx({ transactions: [near, exact] }));
+    expect(list[3]!.status).toBe('duplicate');
+    const far = tx({ type: 'expense', amount: 31000, accountId: 'cardC', date: '2027-01-09' });
+    const fromImport = tx({ type: 'expense', amount: 30000, accountId: 'cardC', date: '2027-01-09', importKey: 'bankA|x' });
+    const none = buildCandidates(parseStatement(CARD).rows, cardCtx({ transactions: [far, fromImport] }));
+    expect(none[3]!.status).toBe('new');
+  });
+
   it('CSV 파일(쉼표, 따옴표 안 쉼표, BOM, 빈 끝 칸)', () => {
     const csv = '\uFEFF이용일자,구분,이용가맹점,이용금액(원),취소일자\r\n2027-01-03,이용,"식당, 본점","125,460",\r\n2027-01-04,취소/할인,복지포인트,-14000,2027-01-04\r\n';
     const { rows } = parseStatement(csv);
