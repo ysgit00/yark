@@ -6,6 +6,9 @@ import { getConnection } from '../api';
 import { back, go, route } from '../router';
 import { SETTING_LABELS, TABLES, type Field, type Row } from '../schema';
 import { load, remove, rows, save, store, uuid } from '../store';
+import CatIcon from '../pixel/CatIcon.vue';
+import { PICKABLE_ICONS } from '../pixel/icons';
+import PixelIcon from '../pixel/PixelIcon.vue';
 
 const tableName = computed(() => route.value[1]);
 const rowId = computed(() => route.value[2]);
@@ -14,6 +17,9 @@ const thisMonth = new Date().toISOString().slice(0, 7);
 const lookup = (table: string, id: string | null) => (id ? rows(table).find((r) => r.id === id) : undefined);
 
 const managed = Object.values(TABLES).filter((t) => t.managed);
+/** 고를 수 있는 픽셀 아이콘 + (예전에 넣은 다른 이모지가 있으면) 그것도 */
+const iconChoices = (current: unknown) =>
+  typeof current === 'string' && current && !PICKABLE_ICONS.includes(current) ? [current, ...PICKABLE_ICONS] : PICKABLE_ICONS;
 const list = computed(() =>
   def.value ? [...rows(def.value.name)].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)) : [],
 );
@@ -103,7 +109,8 @@ const connection = getConnection();
   <!-- 행 목록 -->
   <template v-else-if="!rowId">
     <van-cell-group inset :title="def.label">
-      <van-cell v-for="r in list" :key="r.id" :title="def.title(r, lookup)" is-link @click="go(`settings/${def.name}/${r.id}`)">
+      <van-cell v-for="r in list" :key="r.id" :title="def.title(r, lookup)" is-link center @click="go(`settings/${def.name}/${r.id}`)">
+        <template v-if="'icon' in r" #icon><CatIcon :icon="r.icon" :size="20" class="list-icon" /></template>
         <template #value>
           <van-tag v-if="r.archived" plain>보관</van-tag>
           <van-tag v-else-if="def.locked?.(r, thisMonth)" plain type="primary">적용 중</van-tag>
@@ -111,7 +118,7 @@ const connection = getConnection();
       </van-cell>
     </van-cell-group>
     <div v-if="def.name !== 'settings'" class="actions">
-      <van-button icon="plus" block plain @click="go(`settings/${def.name}/new`)">추가</van-button>
+      <van-button block @click="go(`settings/${def.name}/new`)"><span class="btn-row"><PixelIcon name="plus" :size="14" />추가</span></van-button>
     </div>
   </template>
 
@@ -122,6 +129,16 @@ const connection = getConnection();
       <template v-for="f in fields" :key="f.key">
         <van-cell v-if="f.type === 'boolean'" :title="f.label">
           <template #value><van-switch v-model="form[f.key]" size="20" :disabled="locked" /></template>
+        </van-cell>
+        <van-cell v-else-if="f.type === 'icon'" :title="f.label" class="icon-field">
+          <template #label>
+            <div class="icon-grid" role="radiogroup" :aria-label="f.label">
+              <button
+                v-for="e in iconChoices(form[f.key])" :key="e" type="button" role="radio" :aria-checked="form[f.key] === e"
+                :aria-label="e" class="icon-grid__btn" :class="{ on: form[f.key] === e }" @click="form[f.key] = e"
+              ><CatIcon :icon="e" :size="24" /></button>
+            </div>
+          </template>
         </van-cell>
         <van-field v-else :label="f.label">
           <template #input>
@@ -152,6 +169,10 @@ const connection = getConnection();
 </template>
 
 <style scoped>
+.list-icon { margin-right: 10px; }
+.icon-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.icon-grid__btn { display: flex; padding: 5px; border: 0; background: #fff; clip-path: var(--px); box-shadow: inset 0 0 0 2px var(--line); }
+.icon-grid__btn.on { background: linear-gradient(180deg, #a8f0e4, var(--mint)); box-shadow: inset 0 0 0 2px var(--ink); }
 .actions { display: flex; flex-direction: column; gap: 8px; padding: 16px; }
 .native { width: 100%; border: 0; background: transparent; font: inherit; color: inherit; text-align: right; }
 </style>

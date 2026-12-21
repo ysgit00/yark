@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CatIcon from '../../../core/pixel/CatIcon.vue';
 import type { Transaction } from '../domain/types';
 import { formatDate, formatWon } from '../format';
 import { accountById, categoryById, instrumentById } from '../useMoney';
@@ -28,7 +29,7 @@ function sub(tx: Transaction) {
 }
 
 const icon = (tx: Transaction) =>
-  tx.type === 'transfer' ? '🔁' : tx.type === 'opening' || tx.type === 'adjust' ? '⚖️' : (categoryById(tx.categoryId)?.icon ?? '•');
+  tx.type === 'transfer' ? '🔁' : tx.type === 'opening' || tx.type === 'adjust' ? '⚖️' : (categoryById(tx.categoryId)?.icon ?? '');
 
 const amountText = (tx: Transaction) => {
   if (tx.type === 'expense') return (tx.amount < 0 ? '+' : '-') + formatWon(Math.abs(tx.amount));
@@ -44,7 +45,7 @@ const amountClass = (tx: Transaction) =>
   <van-cell-group v-else inset>
     <van-swipe-cell v-for="tx in items" :key="tx.id" :disabled="!swipe">
       <van-cell :title="title(tx)" :label="sub(tx)" center clickable @click="emit('edit', tx)">
-        <template #icon><span class="icon">{{ icon(tx) }}</span></template>
+        <template #icon><CatIcon :icon="icon(tx)" class="icon" /></template>
         <template #value><span :class="['amount', amountClass(tx)]">{{ amountText(tx) }}</span></template>
       </van-cell>
       <template #right>
@@ -57,7 +58,7 @@ const amountClass = (tx: Transaction) =>
 
 <style scoped>
 .empty { margin: 0 16px; padding: 28px 14px; text-align: center; font-size: 13px; color: var(--ink-2); }
-.icon { font-size: 20px; margin-right: 12px; width: 24px; text-align: center; }
+.icon { margin-right: 12px; }
 .amount { font-weight: 600; color: var(--van-text-color); white-space: nowrap; }
 .amount.minus { color: var(--van-text-color); }
 .amount.plus { color: var(--income); }

@@ -6,7 +6,7 @@ import { load, store } from './core/store';
 import Settings from './core/views/Settings.vue';
 import Setup from './core/views/Setup.vue';
 import InputBar from './modules/money/components/InputBar.vue';
-import PixelIcon from './modules/money/components/pixel/PixelIcon.vue';
+import PixelIcon from './core/pixel/PixelIcon.vue';
 import TxEditor from './modules/money/components/TxEditor.vue';
 import Assets from './modules/money/views/Assets.vue';
 import History from './modules/money/views/History.vue';

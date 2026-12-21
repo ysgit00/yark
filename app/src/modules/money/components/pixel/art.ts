@@ -1,11 +1,7 @@
 // 픽셀 그림: 도트 판에 색을 칠하고, 같은 색이 이어진 가로 구간을 SVG path로 묶는다
 import type { Sky, Surface } from '../../domain/planet';
 
-export interface Art {
-  width: number;
-  height: number;
-  layers: { fill: string; d: string }[];
-}
+import type { Art } from '../../../../core/pixel/PixelArt.vue';
 
 class Canvas {
   readonly g: (string | null)[][];
@@ -45,17 +41,25 @@ const SURFACES: Record<Surface, { body: string; shade: string; hi: string; band:
 };
 const ASTEROID = { body: '#A39DB8', shade: '#6E6785', hi: '#D7D2E6', band: '#8E87A6', edge: '#4A4460' };
 
-/** 104×72 도트 행성. stage 0~8, progress 0~1 = 고리(0~2단계는 점선 궤도)가 채워진 정도 */
+export const PLANET_DOTS = { width: 184, height: 100 };
+const TILT = (-18 * Math.PI) / 180; // 고리·줄무늬 기울기
+
+/** 184×100 도트 행성(몸통 지름 최대 70도트). stage 0~8, progress 0~1 = 고리(0~2단계는 점선 궤도)가 채워진 정도 */
 export function drawPlanet(stage: number, surface: Surface, progress: number): Art {
-  const W = 104, H = 72, cx = W / 2, cy = H / 2;
+  const { width: W, height: H } = PLANET_DOTS;
+  const cx = W / 2, cy = H / 2;
+  const k = 35 / 18; // 선 굵기·무늬 크기 배율
   const P = stage === 0 ? ASTEROID : SURFACES[surface];
-  const r = [12, 14, 16, 18, 18, 18, 18, 18, 18][stage]!;
+  const r = Math.round([12, 14, 16, 18, 18, 18, 18, 18, 18][stage]! * k);
+  const cos = Math.cos(TILT), sin = Math.sin(TILT);
+  /** 기울인 좌표: u = 고리 방향, v = 고리에 수직 */
+  const tilt = (dx: number, dy: number) => [dx * cos + dy * sin, -dx * sin + dy * cos] as const;
   const c = new Canvas(W, H);
   const inBody = (x: number, y: number) => {
     const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
     if (stage === 0) {
       const t = Math.atan2(dy, dx);
-      const re = r + 2 * (0.9 * Math.sin(3 * t) + 0.6 * Math.cos(5 * t));
+      const re = r + 2 * k * (0.9 * Math.sin(3 * t) + 0.6 * Math.cos(5 * t));
       return dx * dx + dy * dy * 1.3 <= re * re;
     }
     return dx * dx + dy * dy <= r * r;
@@ -64,63 +68,69 @@ export function drawPlanet(stage: number, surface: Surface, progress: number): A
   if (stage >= 3) rings.push({ rx: r * 1.75, ry: r * 0.42, prog: stage >= 5 ? 1 : progress, dotted: false });
   if (stage >= 5) rings.push({ rx: r * 2.15, ry: r * 0.55, prog: progress, dotted: false });
   if (stage < 3) rings.push({ rx: r * 1.9, ry: r * 0.5, prog: progress, dotted: true });
+  const half = 0.84 * k; // 고리 반폭(도트)
   const ringAt = (x: number, y: number, front: boolean): string | null => {
-    const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
-    if (front ? dy < 0 : dy >= 0) return null;
+    const [u, v] = tilt(x + 0.5 - cx, y + 0.5 - cy);
+    if (front ? v < 0 : v >= 0) return null;
     for (const ring of rings) {
-      const v = Math.sqrt((dx * dx) / (ring.rx * ring.rx) + (dy * dy) / (ring.ry * ring.ry));
-      if (Math.abs(v - 1) >= 0.84 / ring.ry) continue;
-      if (ring.dotted && (Math.floor(x / 2) + Math.floor(y / 2)) % 2) return null;
-      const f = (Math.PI - Math.atan2(dy / ring.ry, dx / ring.rx)) / (2 * Math.PI); // 왼쪽에서 앞쪽(아래)으로 채워짐
+      const e = Math.sqrt((u * u) / (ring.rx * ring.rx) + (v * v) / (ring.ry * ring.ry));
+      if (Math.abs(e - 1) >= half / ring.ry) continue;
+      if (ring.dotted && (Math.floor(x / 3) + Math.floor(y / 3)) % 2) return null;
+      const f = (Math.PI - Math.atan2(v / ring.ry, u / ring.rx)) / (2 * Math.PI); // 왼쪽에서 앞쪽(아래)으로 채워짐
       if (f > ring.prog) return ring.dotted ? '#FFFFFF40' : '#FFFFFF59';
-      return ring.dotted ? '#FFFFFF' : v > 1 ? '#FFA3CB' : '#FF5FA2';
+      return ring.dotted ? '#FFFFFF' : e > 1 ? '#FFA3CB' : '#FF5FA2';
     }
     return null;
   };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const dx = x + 0.5 - cx, dy = y + 0.5 - cy, d = Math.hypot(dx, dy);
-    if (stage >= 2 && d > r && d <= r + 2.6) c.put(x, y, '#FFFFFF73');
+    if (stage >= 2 && d > r && d <= r + 3) c.put(x, y, '#FFFFFF66');
     const back = ringAt(x, y, false);
     if (back && !inBody(x, y)) c.put(x, y, back);
     if (!inBody(x, y)) continue;
-    let k = P.body;
-    if (stage >= 1 && Math.floor((dy + r) / 3) % 3 === 1) k = P.band;
+    const [, v] = tilt(dx, dy);
+    let col = P.body;
+    if (stage >= 1 && Math.floor((v + r) / (3 * k)) % 3 === 1) col = P.band;
     const sh = dx * 0.7 + dy * 0.7 - r * 0.35;
-    if (sh > 0 || (sh > -1.6 && (x + y) % 2 === 0)) k = P.shade;
+    if (sh > 0 || (sh > -1.6 * k && (x + y) % 2 === 0)) col = P.shade;
     const hr = (dx + r * 0.45) ** 2 + (dy + r * 0.45) ** 2;
-    if (hr < (r * 0.22) ** 2 || (hr < (r * 0.3) ** 2 && (x + y) % 2 === 0)) k = P.hi;
-    if (!inBody(x - 1, y) || !inBody(x + 1, y) || !inBody(x, y - 1) || !inBody(x, y + 1)) k = P.edge;
-    c.put(x, y, k);
+    if (hr < (r * 0.22) ** 2 || (hr < (r * 0.3) ** 2 && (x + y) % 2 === 0)) col = P.hi;
+    if (!inBody(x - 1, y) || !inBody(x + 1, y) || !inBody(x, y - 1) || !inBody(x, y + 1)) col = P.edge;
+    c.put(x, y, col);
   }
-  const block = (x: number, y: number, k: string) => { for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) c.put(x + a, y + b, k); };
-  if (stage <= 1) [[-2, 1], [2, -2], [-1, -3]].forEach(([a, b]) => block(cx + a! * 2, cy + b! * 2, P.shade));
-  if (stage >= 6) [[3, 2], [5, 0], [2, 5], [4, 4], [6, 3], [1, 6], [-1, 7], [5, 3], [3, 6]].forEach(([a, b], i) => c.put(cx + a! * 2 + (i % 2), cy + b! * 2, '#FFE27A'));
+  const B = Math.round(2 * k); // 작은 무늬 한 칸
+  const block = (x: number, y: number, col: string, n = B) => { for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) c.put(x + a, y + b, col); };
+  if (stage <= 1) [[-2, 1], [2, -2], [-1, -3]].forEach(([a, b]) => block(cx + a! * 2 * k, cy + b! * 2 * k, P.shade));
+  if (stage >= 6) [[3, 2], [5, 0], [2, 5], [4, 4], [6, 3], [1, 6], [-1, 7], [5, 3], [3, 6]].forEach(([a, b], i) => block(cx + (a! * 2 + (i % 2)) * k, cy + b! * 2 * k, '#FFE27A', 2));
   if (surface === 'hot' && stage >= 1) {
-    const k = r / 18;
-    [[-11, -2], [10, -3], [-1, -11], [3, -10], [11, 2]].forEach(([a, b]) => block(cx + a! * 2 * k, cy + b! * 2 * k, '#FFB36B'));
+    const m = r / 18;
+    [[-11, -2], [10, -3], [-1, -11], [3, -10], [11, 2]].forEach(([a, b]) => block(cx + a! * 2 * m, cy + b! * 2 * m, '#FFB36B'));
   }
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const f = ringAt(x, y, true);
     if (f) c.put(x, y, f);
   }
-  const disc = (ox: number, oy: number, rr: number, k: string, ks: string) => {
+  const disc = (ox: number, oy: number, rr: number, col: string, cs: string, edge: string) => {
+    const inside = (x: number, y: number) => (x + 0.5 - ox) ** 2 + (y + 0.5 - oy) ** 2 <= rr * rr;
     for (let y = Math.floor(oy - rr); y <= oy + rr; y++) for (let x = Math.floor(ox - rr); x <= ox + rr; x++) {
+      if (!inside(x, y)) continue;
       const dx = x + 0.5 - ox, dy = y + 0.5 - oy;
-      if (dx * dx + dy * dy <= rr * rr) c.put(x, y, dx + dy > rr * 0.4 ? ks : k);
+      const edgeHere = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1);
+      c.put(x, y, edgeHere ? edge : dx + dy > rr * 0.4 ? cs : col);
     }
   };
   if (stage >= 4) {
-    const mx = cx + r * 2.35, my = cy - r * 0.95;
-    disc(mx, my, 4.4, '#ECE8FF', '#B9B0D9');
-    c.put(mx - 2, my - 1, '#B9B0D9');
+    const mx = cx + r * 2.2, my = cy - r * 0.95;
+    disc(mx, my, 4.4 * k, '#ECE8FF', '#B9B0D9', '#6E62A0');
+    block(mx - 3 * k, my - 2 * k, '#B9B0D9');
   }
   if (stage >= 7) {
-    const sx = Math.round(cx - r * 2.25), sy = Math.round(cy - r * 1.05);
-    [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(([a, b]) => block(sx + a! * 2, sy + b! * 2, '#FFFFFF'));
-    [[-2, 0], [-3, 0], [-2, 1], [-3, 1], [3, 0], [4, 0], [3, 1], [4, 1]].forEach(([a, b]) => block(sx + a! * 2, sy + b! * 2, '#5FC7E8'));
-    c.put(sx + 1, sy - 2, '#FFE27A');
+    const sx = Math.round(cx - r * 2.2), sy = Math.round(cy - r * 1.0);
+    [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(([a, b]) => block(sx + a! * B, sy + b! * B, '#FFFFFF'));
+    [[-2, 0], [-3, 0], [-2, 1], [-3, 1], [3, 0], [4, 0], [3, 1], [4, 1]].forEach(([a, b]) => block(sx + a! * B, sy + b! * B, '#5FC7E8'));
+    block(sx + B / 2, sy - B * 1.5, '#FFE27A');
   }
-  if (stage >= 8) disc(cx + r * 2.45, cy + r, 5.2, '#FF8CC0', '#D9408A');
+  if (stage >= 8) disc(cx + r * 2.3, cy + r * 0.95, 5.2 * k, '#FF8CC0', '#D9408A', '#A3175A');
   return c.toArt();
 }
 
@@ -160,13 +170,13 @@ export function drawScene(sky: Sky, W: number, H: number, shower = false): Art {
     if (big) [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([a, b]) => put(x + a!, y + b!, '#E9DDFF'));
   }
   // 작은 달
-  const mx = W * 0.52, my = H * 0.13, mr = Math.max(2.5, H * 0.035);
+  const mx = W * 0.93, my = H * 0.13, mr = Math.max(2.5, H * 0.035);
   for (let y = Math.floor(my - mr); y <= my + mr; y++) for (let x = Math.floor(mx - mr); x <= mx + mr; x++) {
     const dx = x + 0.5 - mx, dy = y + 0.5 - my;
     if (dx * dx + dy * dy <= mr * mr) put(x, y, dx + dy > mr * 0.5 ? P.moonS : P.moon);
   }
   // 줄무늬 태양, 밤엔 초승달
-  const sx = W * 0.65, sr = H * 0.27;
+  const sx = W * 0.78, sr = H * 0.27;
   if (P.sunOn) {
     for (let y = Math.floor(hz - sr); y < hz; y++) {
       const k = (hz - y) / sr;

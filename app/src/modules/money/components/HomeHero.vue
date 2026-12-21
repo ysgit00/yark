@@ -4,12 +4,13 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { skyOf, STAGES } from '../domain/planet';
 import { formatWon } from '../format';
 import { cash, planet, savedCount } from '../useMoney';
-import { drawPlanet, drawScene } from './pixel/art';
-import PixelArt from './pixel/PixelArt.vue';
+import { drawPlanet, drawScene, PLANET_DOTS } from './pixel/art';
+import PixelArt from '../../../core/pixel/PixelArt.vue';
 
 const SCENE_H = 172;
 const DOT = 1.5; // 장면과 행성의 도트 크기(px)
-const PLANET_W = 156;
+const PLANET_W = PLANET_DOTS.width * DOT;
+const PLANET_H = PLANET_DOTS.height * DOT;
 
 const sceneEl = ref<HTMLElement>();
 const sceneW = ref(346);
@@ -62,32 +63,35 @@ watch(savedCount, () => {
 </script>
 
 <template>
-  <section class="hero win">
-    <div class="win__bar">
-      <span>my_planet.exe</span>
-      <span class="win__btns" aria-hidden="true"><i>_</i><i>□</i><i>×</i></span>
-    </div>
-    <div ref="sceneEl" class="scene">
-      <PixelArt :art="sceneArt" :width="sceneW" :height="SCENE_H" />
-      <button class="planet" type="button" :aria-label="lines.join(', ')" @click="toggleBubble">
-        <PixelArt :art="planetArt" :width="PLANET_W" :height="(PLANET_W * 72) / 104" />
-      </button>
-      <div v-if="bubble" class="bubble px-box" role="status">
-        <b>{{ lines[0] }}</b>
-        <span v-for="l in lines.slice(1)" :key="l">{{ l }}</span>
+  <section class="hero">
+    <div class="win">
+      <div class="win__bar">
+        <span>my_planet.exe</span>
+        <span class="win__btns" aria-hidden="true"><i>_</i><i>□</i><i>×</i></span>
       </div>
-      <span v-if="flying" :key="flying" class="fly-star" aria-hidden="true" />
+      <div ref="sceneEl" class="scene">
+        <PixelArt :art="sceneArt" :width="sceneW" :height="SCENE_H" />
+      </div>
+      <div class="cash">
+        <span class="cash__label">가용 현금</span>
+        <span class="cash__value">{{ formatWon(cash) }}</span>
+        <span class="cash__label">입출금 잔액 − 이번·다음 달 카드값</span>
+      </div>
     </div>
-    <div class="cash">
-      <span class="cash__label">가용 현금</span>
-      <span class="cash__value">{{ formatWon(cash) }}</span>
-      <span class="cash__label">입출금 잔액 − 이번·다음 달 카드값</span>
+    <!-- 행성은 창 밖으로 조금 삐져나오도록 창(clip-path) 바깥에 둔다 -->
+    <button class="planet" type="button" :aria-label="lines.join(', ')" @click="toggleBubble">
+      <PixelArt :art="planetArt" :width="PLANET_W" :height="PLANET_H" />
+    </button>
+    <div v-if="bubble" class="bubble px-box" role="status">
+      <b>{{ lines[0] }}</b>
+      <span v-for="l in lines.slice(1)" :key="l">{{ l }}</span>
     </div>
+    <span v-if="flying" :key="flying" class="fly-star" aria-hidden="true" />
   </section>
 </template>
 
 <style scoped>
-.hero { margin: 12px 16px; }
+.hero { position: relative; margin: 12px 16px; }
 .win__btns { display: flex; gap: 3px; }
 .win__btns i {
   width: 16px; height: 14px; display: inline-flex; align-items: center; justify-content: center;
@@ -95,17 +99,17 @@ watch(savedCount, () => {
 }
 .scene { position: relative; height: 172px; margin: 0 2px; overflow: hidden; }
 .planet {
-  position: absolute; left: 6px; top: 26px; padding: 0; border: 0; background: none; cursor: pointer;
+  position: absolute; left: -48px; top: 21px; z-index: 1; padding: 0; border: 0; background: none; cursor: pointer;
   animation: bob 2.4s steps(2) infinite alternate;
 }
 @keyframes bob { from { transform: translateY(2px); } to { transform: translateY(-2px); } }
 .bubble {
-  position: absolute; right: 10px; bottom: 10px; padding: 6px 9px; display: flex; flex-direction: column;
+  position: absolute; right: 12px; top: 142px; z-index: 2; padding: 6px 9px; display: flex; flex-direction: column;
   font-size: 11px; line-height: 1.5;
 }
 .fly-star {
   position: absolute; width: 8px; height: 8px; background: #ffe27a; box-shadow: 0 0 0 2px #fff3b0;
-  left: 84px; top: 80px; animation: fly 0.6s steps(8) forwards;
+  left: 86px; top: 92px; z-index: 2; animation: fly 0.6s steps(8) forwards;
 }
 @keyframes fly {
   from { transform: translate(220px, -70px); opacity: 1; }

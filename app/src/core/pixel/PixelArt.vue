@@ -1,5 +1,13 @@
+<script lang="ts">
+/** 도트 그림: 같은 색 도트들을 path 하나로 */
+export interface Art {
+  width: number;
+  height: number;
+  layers: { fill: string; d: string }[];
+}
+</script>
+
 <script setup lang="ts">
-import type { Art } from './art';
 
 defineProps<{ art: Art; width: number; height: number; label?: string }>();
 </script>

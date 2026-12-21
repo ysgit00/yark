@@ -6,6 +6,8 @@ import { addMonths } from '../domain/dates';
 import { cardUsage, categoryBreakdown, monthlyTrend, monthSummary } from '../domain/stats';
 import { formatWon } from '../format';
 import { accounts, categoryById, instruments, settings, today, transactions } from '../useMoney';
+import CatIcon from '../../../core/pixel/CatIcon.vue';
+import PixelIcon from '../../../core/pixel/PixelIcon.vue';
 
 const isMonth = (s: string | undefined) => !!s && /^\d{4}-\d{2}$/.test(s);
 const month = ref(isMonth(route.value[1]) ? route.value[1]! : today.value.slice(0, 7));
@@ -36,9 +38,9 @@ const height = (v: number) => `${Math.max(0, (v / trendMax.value) * 100)}%`;
 
 <template>
   <div class="month">
-    <van-button icon="arrow-left" size="small" plain :disabled="!canGoBack" @click="month = addMonths(month, -1)" />
+    <van-button size="small" aria-label="이전 달" :disabled="!canGoBack" @click="month = addMonths(month, -1)"><PixelIcon name="left" :size="12" /></van-button>
     <span class="month__label">{{ label(month) }}</span>
-    <van-button icon="arrow" size="small" plain @click="month = addMonths(month, 1)" />
+    <van-button size="small" aria-label="다음 달" @click="month = addMonths(month, 1)"><PixelIcon name="right" :size="12" /></van-button>
   </div>
 
   <section class="summary">
@@ -73,7 +75,7 @@ const height = (v: number) => `${Math.max(0, (v / trendMax.value) * 100)}%`;
     >
       <template #title>
         <div class="row__head">
-          <span>{{ categoryById(r.categoryId)?.icon }} {{ categoryById(r.categoryId)?.name ?? '카테고리 없음' }}</span>
+          <span class="row__name"><CatIcon :icon="categoryById(r.categoryId)?.icon" :size="18" />{{ categoryById(r.categoryId)?.name ?? '카테고리 없음' }}</span>
           <span class="muted">{{ r.share ? `${Math.round(r.share * 100)}%` : '' }}</span>
         </div>
         <div class="bar"><div class="bar__fill" :style="{ width: `${r.share * 100}%` }" /></div>
@@ -123,6 +125,7 @@ const height = (v: number) => `${Math.max(0, (v / trendMax.value) * 100)}%`;
 .delta.up { color: var(--pink-dark); }
 .row :deep(.van-cell__title) { flex: 2; }
 .row__head { display: flex; justify-content: space-between; gap: 8px; }
+.row__name { display: inline-flex; align-items: center; gap: 6px; }
 .bar { height: 8px; background: #efe6ff; box-shadow: inset 0 0 0 1px var(--line); margin-top: 6px; overflow: hidden; }
 .bar__fill { height: 100%; background: repeating-linear-gradient(90deg, var(--pink) 0 6px, #ff8cc0 6px 8px); }
 .trend { display: flex; gap: 4px; height: 140px; padding: 12px 16px 4px; margin: 0 16px; background: #fff; clip-path: var(--px); box-shadow: inset 2px 0 0 var(--ink), inset -2px 0 0 var(--ink), inset 0 2px 0 var(--ink); }

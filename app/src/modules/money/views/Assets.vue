@@ -7,6 +7,7 @@ import { isCard, isDebt, type Account } from '../domain/types';
 import { openNew } from '../editor';
 import { formatWon } from '../format';
 import { accounts, balanceMap, cards, emptyDraft, saveTransaction, settings, today } from '../useMoney';
+import PixelIcon from '../../../core/pixel/PixelIcon.vue';
 
 const active = computed(() => accounts.value.filter((a) => !a.archived));
 const balance = (a: Account) => balanceMap.value.get(a.id) ?? 0;
@@ -66,8 +67,8 @@ async function adjust() {
   </van-cell-group>
 
   <div class="add">
-    <van-button icon="description-o" block plain @click="go('import')">내역 가져오기</van-button>
-    <van-button icon="plus" block plain @click="go('settings/accounts/new')">계좌·카드 추가</van-button>
+    <van-button block @click="go('import')"><span class="btn-row"><PixelIcon name="doc" :size="14" />내역 가져오기</span></van-button>
+    <van-button block @click="go('settings/accounts/new')"><span class="btn-row"><PixelIcon name="plus" :size="14" />계좌·카드 추가</span></van-button>
   </div>
 
   <van-dialog :show="selected !== null" :title="selected?.name" show-cancel-button confirm-button-text="잔액 맞추기" @confirm="adjust" @cancel="selected = null">

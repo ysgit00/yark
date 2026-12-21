@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CatIcon from '../../../core/pixel/CatIcon.vue';
 // 거래 입력·수정 폼. 직접 입력, 채팅 파싱 결과 확인, 제안 카드, 내역 수정, 가져오기 수정이 모두 이 폼을 거친다.
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import type { Draft } from '../domain/parser';
@@ -136,7 +137,7 @@ function submit() {
       <button
         v-for="c in kindCategories" :key="c.id" type="button" class="chip" :class="{ on: form.categoryId === c.id }"
         @click="form.categoryId = c.id"
-      >{{ c.icon }} {{ c.name }}</button>
+      ><CatIcon :icon="c.icon" :size="18" />{{ c.name }}</button>
     </div>
 
     <van-cell-group inset>
@@ -215,7 +216,7 @@ function submit() {
 .amount__input { flex: 1; min-width: 0; border: 0; outline: none; text-align: right; font-size: 26px; font-weight: 700; background: transparent; }
 .amount__won { font-size: 16px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; }
-.chip { padding: 6px 10px; border: 0; clip-path: var(--px); box-shadow: inset 0 0 0 2px var(--line); background: #fff; color: var(--ink); font: inherit; font-size: 13px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border: 0; clip-path: var(--px); box-shadow: inset 0 0 0 2px var(--line); background: #fff; color: var(--ink); font: inherit; font-size: 13px; }
 .chip.on { box-shadow: inset 0 0 0 2px var(--ink); background: linear-gradient(180deg, #a8f0e4, var(--mint)); font-weight: 700; }
 .split { margin-top: 12px; }
 .split__row { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid #f2f2f2; font-size: 14px; }

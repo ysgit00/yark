@@ -6,6 +6,7 @@ import { addMonths } from '../domain/dates';
 import { openEdit, openRefund, removeTx } from '../editor';
 import { formatWon } from '../format';
 import { accounts, categories, instrumentById, today, transactions } from '../useMoney';
+import PixelIcon from '../../../core/pixel/PixelIcon.vue';
 
 const month = ref(today.value.slice(0, 7));
 const accountId = ref<string | null>(null);
@@ -46,9 +47,9 @@ const label = computed(() => `${Number(month.value.slice(0, 4))}년 ${Number(mon
 
 <template>
   <div class="month">
-    <van-button icon="arrow-left" size="small" plain @click="month = addMonths(month, -1)" />
+    <van-button size="small" aria-label="이전 달" @click="month = addMonths(month, -1)"><PixelIcon name="left" :size="12" /></van-button>
     <span class="month__label">{{ label }}</span>
-    <van-button icon="arrow" size="small" plain @click="month = addMonths(month, 1)" />
+    <van-button size="small" aria-label="다음 달" @click="month = addMonths(month, 1)"><PixelIcon name="right" :size="12" /></van-button>
   </div>
 
   <div class="filters">
@@ -58,7 +59,7 @@ const label = computed(() => `${Number(month.value.slice(0, 4))}년 ${Number(mon
     </select>
     <select v-model="categoryId">
       <option :value="null">모든 카테고리</option>
-      <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.icon }} {{ c.name }}</option>
+      <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
     </select>
   </div>
 

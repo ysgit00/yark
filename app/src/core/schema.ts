@@ -1,6 +1,6 @@
 // 시트 구조의 단일 정의. 서버는 스키마를 모르고, 앱이 이 정의로 값을 정규화·직렬화하고 설정 화면을 그린다.
 
-export type FieldType = 'text' | 'number' | 'boolean' | 'list' | 'date' | 'month' | 'day' | 'enum' | 'ref';
+export type FieldType = 'text' | 'number' | 'boolean' | 'list' | 'date' | 'month' | 'day' | 'enum' | 'ref' | 'icon';
 
 export interface Field {
   key: string;
@@ -87,11 +87,11 @@ export const TABLES: Record<string, TableDef> = {
     name: 'categories',
     label: '카테고리',
     managed: true,
-    title: (r) => `${r.icon ?? ''} ${r.name}`,
+    title: (r) => r.name,
     fields: [
       { key: 'kind', label: '구분', type: 'enum', options: opt([['expense', '지출'], ['income', '수입']]), default: 'expense' },
       { key: 'name', label: '이름', type: 'text' },
-      { key: 'icon', label: '아이콘', type: 'text', default: '' },
+      { key: 'icon', label: '아이콘', type: 'icon', default: '❓' },
       { key: 'keywords', label: '키워드', type: 'list', default: [] },
       { key: 'monthlyBudget', label: '월예산', type: 'number' },
       ...sortAndArchive,
