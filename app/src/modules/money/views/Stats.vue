@@ -71,6 +71,8 @@ function openCats() {
   catInputs.value = Object.fromEntries(monthlyCats.value.map((c) => [c.id, mb.value.cats[c.id] ? String(mb.value.cats[c.id]) : '']));
   editingCats.value = true;
 }
+/** 입력 중인 카테고리 예산 합 (총예산과 비교해 보여 주기만, 막지는 않음) */
+const catSum = computed(() => Object.values(catInputs.value).reduce((sum, v) => sum + won(v), 0));
 async function saveCats() {
   editingCats.value = false;
   const cats = { ...mb.value.cats };
@@ -136,6 +138,10 @@ async function fillFromLastMonth() {
   <van-dialog :show="editingCats" :title="`${label(month)} 카테고리 예산`" show-cancel-button @confirm="saveCats" @cancel="editingCats = false">
     <div class="cat-budgets">
       <van-field v-for="c in monthlyCats" :key="c.id" v-model="catInputs[c.id]" type="digit" :label="c.name" placeholder="없음" />
+    </div>
+    <div class="dialog-sum" :class="{ minus: totalBudget && catSum > totalBudget }">
+      카테고리 합 {{ formatWon(catSum) }}<template v-if="totalBudget"> / 총예산 {{ formatWon(totalBudget) }}</template>
+      <div v-if="totalBudget && catSum > totalBudget" class="dialog-sum__warn">총예산보다 {{ formatWon(catSum - totalBudget) }} 많아요</div>
     </div>
     <div class="dialog-note">{{ label(month) }}부터 적용돼요. 비우면 그 카테고리 예산 없음.</div>
   </van-dialog>
@@ -214,6 +220,8 @@ async function fillFromLastMonth() {
 .trend__label { font-size: 12px; color: var(--van-text-color-2); padding: 4px 0; }
 .legend { display: flex; align-items: center; gap: 4px; justify-content: flex-end; padding: 0 16px 12px; margin: 0 16px; background: #fff; box-shadow: inset 2px 0 0 var(--ink), inset -2px 0 0 var(--ink), inset 0 -2px 0 var(--ink); font-size: 12px; color: var(--van-text-color-2); }
 .dot { width: 8px; height: 8px; display: inline-block; margin-left: 8px; }
+.dialog-sum { padding: 10px 16px 0; font-size: 13px; }
+.dialog-sum__warn { font-size: 12px; }
 .dialog-note { padding: 4px 16px 12px; font-size: 12px; color: var(--van-text-color-2); }
 .cat-budgets { max-height: 50vh; overflow-y: auto; }
 </style>
