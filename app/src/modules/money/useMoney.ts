@@ -7,6 +7,7 @@ import { todayKST } from './domain/dates';
 import type { ParseContext, Draft } from './domain/parser';
 import { nameFromDesc, settlementStatuses } from './domain/settlement';
 import { cardPaymentSuggestions, recurringSuggestions } from './domain/suggestions';
+import { holdingsByAccount, staleHoldings, type Holding, type Price } from './domain/holdings';
 import { planetState } from './domain/planet';
 import { availableCash, cardStatuses } from './domain/summary';
 import { isCard, isDebt, type Account, type CardCycle, type Category, type Instrument, type Recurring, type Settlement, type Transaction } from './domain/types';
@@ -37,10 +38,16 @@ export const categoryById = (id: string | null) => categories.value.find((c) => 
 export const instrumentById = (id: string | null) => instruments.value.find((i) => i.id === id);
 
 export const balanceMap = computed(() => balances(transactions.value, today.value));
+export const holdings = computed(() => byOrder(rows<Holding>('holdings')));
+export const priceMap = computed(() => new Map(rows<Price>('prices').map((p) => [p.id, p])));
+const holdingsAt = (asOf: string) => holdingsByAccount(holdings.value, priceMap.value, asOf, today.value);
+/** 계좌별 보유 종목 평가 (오늘) */
+export const holdingMap = computed(() => holdingsAt(today.value));
+export const staleList = computed(() => staleHoldings(holdings.value, priceMap.value, today.value));
 export const cards = computed(() => cardStatuses(accounts.value, cycles.value, transactions.value, today.value));
 export const cash = computed(() => availableCash(accounts.value, cards.value, transactions.value, today.value));
 
-export const planet = computed(() => planetState(accounts.value, categories.value, transactions.value, today.value));
+export const planet = computed(() => planetState(accounts.value, categories.value, transactions.value, today.value, holdingsAt));
 export const suggestions = computed(() => [
   ...cardPaymentSuggestions(cards.value, today.value),
   ...recurringSuggestions(recurringRules.value, transactions.value, today.value, settings.value.startDate ?? '0000-00-00'),

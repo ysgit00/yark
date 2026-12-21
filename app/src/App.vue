@@ -42,7 +42,7 @@ onMounted(() => {
   >
     <template #right>
       <span v-if="store.loading" class="loading-bar" role="status" aria-label="불러오는 중" />
-      <button v-else-if="tab" class="icon-btn" type="button" aria-label="설정" @click="go('settings')"><PixelIcon name="settings" /></button>
+      <button v-else-if="tab" class="icon-btn" type="button" aria-label="설정" @click="go('settings')"><PixelIcon name="settings" :size="24" /></button>
     </template>
   </van-nav-bar>
 

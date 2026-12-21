@@ -6,6 +6,7 @@
  *   load   → {ok, tables: {테이블: [행...]}}
  *   save   → {table, rows}  id 기준 upsert. 행에 없는 칸은 기존 값을 유지
  *   remove → {table, ids}
+ *   refreshPrices → holdings의 종목 시세를 받아 prices에 저장 (매일 아침 트리거로도 실행)
  *
  * 처음 한 번: 편집기에서 setup() 실행 → 스프레드시트·토큰·백업 트리거 생성
  */
@@ -37,6 +38,8 @@ function handle_(req) {
       return withLock_(() => ({ saved: saveRows_(ss, tableName_(req.table), req.rows) }));
     case 'remove':
       return withLock_(() => ({ removed: removeRows_(ss, tableName_(req.table), req.ids) }));
+    case 'refreshPrices':
+      return refreshPrices_(ss);
     default:
       throw new Error('unknown op: ' + req.op);
   }
@@ -203,6 +206,96 @@ function removeRows_(ss, table, ids) {
   return removed;
 }
 
+// ---------- 시세 ----------
+// 종목 기호: KRX:069500 · NASDAQ:AAPL · NYSE:MO → GOOGLEFINANCE, FUND:<펀드 표준코드> → 금융투자협회 공시 기준가
+// prices 행: id = 기호(최신값), id = 기호@YYYY-MM(그 달 마지막 값 — 월말 순자산 계산용)
+
+const PRICE_SHEET = '_quotes'; // GOOGLEFINANCE 계산용. 밑줄로 시작해 load에 안 나온다
+const FUND_URL = 'https://dis.kofia.or.kr/proframeWeb/XMLSERVICES/';
+
+function refreshPrices_(ss) {
+  const sheet = ss.getSheetByName('holdings');
+  const holdings = sheet ? readRows_(sheet, TIME_ZONE).filter((h) => h.symbol && h.archived !== true) : [];
+  const symbols = Array.from(new Set(holdings.map((h) => String(h.symbol))));
+  const market = symbols.filter((s) => !/^(FUND|CASH):/.test(s));
+  if (symbols.some((s) => /^(NASDAQ|NYSE|NYSEARCA|NYSEAMERICAN|CASH:USD)/.test(s))) market.push('CURRENCY:USDKRW');
+
+  const errors = [];
+  const quotes = googleFinance_(ss, market, errors);
+  symbols.filter((s) => s.indexOf('FUND:') === 0).forEach((s) => {
+    try {
+      quotes[s] = fundNav_(s.slice(5));
+    } catch (err) {
+      errors.push(s + ': ' + err.message);
+    }
+  });
+
+  const now = new Date();
+  const fetchedAt = now.toISOString();
+  const rows = [];
+  Object.keys(quotes).forEach((id) => {
+    const q = quotes[id];
+    const row = { price: q.price, currency: q.currency, date: q.date, fetchedAt: fetchedAt };
+    rows.push(Object.assign({ id: id }, row), Object.assign({ id: id + '@' + q.date.slice(0, 7) }, row));
+  });
+  if (rows.length) withLock_(() => saveRows_(ss, 'prices', rows));
+  return { updated: Object.keys(quotes).length, errors: errors };
+}
+
+/** 계산용 시트에 GOOGLEFINANCE 수식을 써 두고 값이 나올 때까지 기다렸다 읽는다 */
+function googleFinance_(ss, symbols, errors) {
+  const out = {};
+  if (!symbols.length) return out;
+  const sheet = ss.getSheetByName(PRICE_SHEET) || ss.insertSheet(PRICE_SHEET);
+  sheet.clear();
+  sheet.getRange(1, 1, symbols.length, 3).setFormulas(
+    symbols.map((s, i) =>
+      s.indexOf('CURRENCY:') === 0
+        ? ['="' + s + '"', '=GOOGLEFINANCE(A' + (i + 1) + ')', '="KRW"'] // 환율은 속성 없이 불러야 값이 나온다
+        : ['="' + s + '"', '=GOOGLEFINANCE(A' + (i + 1) + ',"price")', '=GOOGLEFINANCE(A' + (i + 1) + ',"currency")'],
+    ),
+  );
+  let values = [];
+  for (let t = 0; t < 6; t++) {
+    SpreadsheetApp.flush();
+    values = sheet.getRange(1, 1, symbols.length, 3).getValues();
+    if (values.every((r) => typeof r[1] === 'number' || /^#/.test(String(r[1])))) break;
+    Utilities.sleep(2000);
+  }
+  const today = Utilities.formatDate(new Date(), TIME_ZONE, 'yyyy-MM-dd');
+  values.forEach((r, i) => {
+    if (typeof r[1] === 'number' && r[1] > 0) out[symbols[i]] = { price: r[1], currency: String(r[2] || 'KRW'), date: today };
+    else errors.push(symbols[i] + ': ' + String(r[1] || '값 없음'));
+  });
+  return out;
+}
+
+/** 최근 10일 기준가 중 가장 최근 것. 기준가는 1000좌당 원 */
+function fundNav_(code) {
+  if (!/^[A-Z0-9]{12}$/.test(code)) throw new Error('잘못된 펀드 코드');
+  const fmt = (d) => Utilities.formatDate(d, TIME_ZONE, 'yyyyMMdd');
+  const to = new Date();
+  const from = new Date(to.getTime() - 10 * 86400000);
+  const xml = '<?xml version="1.0" encoding="utf-8"?><message><proframeHeader><pfmAppName>FS-DIS2</pfmAppName>' +
+    '<pfmSvcName>DISFundStdPrcStutSO</pfmSvcName><pfmFnName>select</pfmFnName></proframeHeader><systemHeader></systemHeader>' +
+    '<DISCondFuncDTO><tmpV30>' + fmt(from) + '</tmpV30><tmpV31>' + fmt(to) + '</tmpV31><tmpV10>0</tmpV10><tmpV12>' + code + '</tmpV12></DISCondFuncDTO></message>';
+  const res = UrlFetchApp.fetch(FUND_URL, {
+    method: 'post',
+    contentType: 'text/xml; charset=utf-8',
+    payload: xml,
+    headers: { Referer: 'https://dis.kofia.or.kr/' },
+    muteHttpExceptions: true,
+  });
+  if (res.getResponseCode() !== 200) throw new Error('HTTP ' + res.getResponseCode());
+  const m = /<tmpV1>(\d{8})<\/tmpV1>\s*<tmpV2>([\d.]+)<\/tmpV2>/.exec(res.getContentText());
+  if (!m) throw new Error('기준가 없음');
+  return { price: Number(m[2]), currency: 'KRW', date: m[1].slice(0, 4) + '-' + m[1].slice(4, 6) + '-' + m[1].slice(6) };
+}
+
+function dailyPrices() {
+  refreshPrices_(spreadsheet_());
+}
+
 // ---------- 설치 · 백업 (편집기에서 실행) ----------
 
 /** 스프레드시트·토큰·주간 백업 트리거를 만든다. 다시 실행해도 기존 것은 유지 */
@@ -227,6 +320,12 @@ function setup() {
     .filter((t) => t.getHandlerFunction() === 'weeklyBackup')
     .forEach((t) => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('weeklyBackup').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(4).create();
+
+  // 시세: 매일 아침 7시 (미국장 마감·펀드 기준가 공시 뒤)
+  ScriptApp.getProjectTriggers()
+    .filter((t) => t.getHandlerFunction() === 'dailyPrices')
+    .forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('dailyPrices').timeBased().everyDays(1).atHour(7).create();
 
   Logger.log('Spreadsheet: https://docs.google.com/spreadsheets/d/' + ssId);
   Logger.log('API_TOKEN: ' + token);

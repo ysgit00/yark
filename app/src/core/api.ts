@@ -37,4 +37,5 @@ export const api = {
   load: () => call<{ tables: Record<string, Row[]> }>({ op: 'load' }).then((r) => r.tables),
   save: (table: string, rows: Row[]) => call({ op: 'save', table, rows }),
   remove: (table: string, ids: string[]) => call({ op: 'remove', table, ids }),
+  refreshPrices: () => call<{ updated: number; errors: string[] }>({ op: 'refreshPrices' }),
 };

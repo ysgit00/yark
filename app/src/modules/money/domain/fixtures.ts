@@ -3,7 +3,7 @@ import type { Draft } from './parser';
 import type { Account, CardCycle, Category, Instrument, Recurring, Transaction } from './types';
 
 const account = (id: string, name: string, type: Account['type'], aliases: string[], linked: string | null = null): Account => ({
-  id, name, type, aliases, linkedAccountId: linked, maturityDate: null, sortOrder: 0, archived: false,
+  id, name, type, aliases, number: null, linkedAccountId: linked, maturityDate: null, sortOrder: 0, archived: false,
 });
 
 export const accounts: Account[] = [

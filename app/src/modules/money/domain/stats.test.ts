@@ -5,10 +5,10 @@ import type { Account } from './types';
 
 const accounts: Account[] = [
   ...base,
-  { id: 'savings', name: '적금', type: 'savings', aliases: [], linkedAccountId: null, maturityDate: null, sortOrder: 0, archived: false },
-  { id: 'cma', name: 'CMA', type: 'brokerage', aliases: [], linkedAccountId: null, maturityDate: null, sortOrder: 0, archived: false },
-  { id: 'pension', name: '연금', type: 'brokerage', aliases: [], linkedAccountId: null, maturityDate: null, sortOrder: 0, archived: false },
-  { id: 'loan', name: '대출', type: 'loan', aliases: [], linkedAccountId: null, maturityDate: null, sortOrder: 0, archived: false },
+  { id: 'savings', name: '적금', type: 'savings', aliases: [], number: null, linkedAccountId: null, maturityDate: null, sortOrder: 0, archived: false },
+  { id: 'cma', name: 'CMA', type: 'brokerage', aliases: [], number: null, linkedAccountId: null, maturityDate: null, sortOrder: 0, archived: false },
+  { id: 'pension', name: '연금', type: 'brokerage', aliases: [], number: null, linkedAccountId: null, maturityDate: null, sortOrder: 0, archived: false },
+  { id: 'loan', name: '대출', type: 'loan', aliases: [], number: null, linkedAccountId: null, maturityDate: null, sortOrder: 0, archived: false },
 ];
 const d = (day: string, month = '2027-02') => `${month}-${day}`;
 

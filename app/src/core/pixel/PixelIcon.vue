@@ -10,5 +10,5 @@ const w = computed(() => props.size ?? 20);
 </script>
 
 <template>
-  <PixelArt :art="art" :width="w" :height="(w * 9) / 10" />
+  <PixelArt :art="art" :width="w" :height="(w * art.height) / art.width" />
 </template>

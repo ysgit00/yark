@@ -50,6 +50,7 @@ export const TABLES: Record<string, TableDef> = {
       { key: 'name', label: '이름', type: 'text' },
       { key: 'type', label: '유형', type: 'enum', options: ACCOUNT_TYPES, default: 'bank' },
       { key: 'aliases', label: '별칭', type: 'list', default: [] },
+      { key: 'number', label: '계좌번호', type: 'text' },
       { key: 'linkedAccountId', label: '결제·충전 계좌', type: 'ref', ref: 'accounts' },
       { key: 'maturityDate', label: '만기일', type: 'date' },
       ...sortAndArchive,
@@ -141,6 +142,34 @@ export const TABLES: Record<string, TableDef> = {
       return `${name}: ${ref ? ref.name : r.value}`;
     },
     fields: [{ key: 'value', label: '값', type: 'text' }],
+  },
+  holdings: {
+    name: 'holdings',
+    label: '보유 종목',
+    managed: true,
+    title: (r, lookup) => `${lookup('accounts', r.accountId)?.name ?? '?'} · ${r.name}`,
+    fields: [
+      { key: 'accountId', label: '계좌', type: 'ref', ref: 'accounts' },
+      { key: 'name', label: '종목명', type: 'text' },
+      { key: 'symbol', label: '시세 기호', type: 'text' },
+      { key: 'quantity', label: '수량(펀드는 좌수)', type: 'number', default: 0 },
+      { key: 'costBasis', label: '매입 총액', type: 'number' },
+      { key: 'manualValue', label: '직접 평가금액', type: 'number' },
+      { key: 'since', label: '평가 시작일', type: 'date', default: '0000-00-00' },
+      ...sortAndArchive,
+    ],
+  },
+  prices: {
+    name: 'prices',
+    label: '시세',
+    managed: false,
+    title: (r) => r.id,
+    fields: [
+      { key: 'price', label: '가격', type: 'number', default: 0 },
+      { key: 'currency', label: '통화', type: 'text', default: 'KRW' },
+      { key: 'date', label: '기준일', type: 'text', default: '' },
+      { key: 'fetchedAt', label: '받은 시각', type: 'text', default: '' },
+    ],
   },
   transactions: {
     name: 'transactions',

@@ -33,10 +33,14 @@ export interface PlanetState {
 
 export const stageOf = (netWorth: number) => STAGES.reduce((stage, s, i) => (netWorth >= s.min ? i : stage), 0);
 
-/** 보관하지 않은 계좌의 asOf까지 잔액 합 (자산 화면의 순자산과 같은 값) */
-export function netWorthAt(accounts: Account[], transactions: Transaction[], asOf: string): number {
+/** 계좌별 보유 종목 평가 (asOf 시점) */
+export type HoldingsAt = (asOf: string) => Map<string, number>;
+
+/** 보관하지 않은 계좌의 asOf까지 잔액 + 보유 종목 평가 합 (자산 화면의 순자산과 같은 값) */
+export function netWorthAt(accounts: Account[], transactions: Transaction[], asOf: string, holdingsAt?: HoldingsAt): number {
   const map = balances(transactions, asOf);
-  return accounts.filter((a) => !a.archived).reduce((sum, a) => sum + (map.get(a.id) ?? 0), 0);
+  const held = holdingsAt?.(asOf);
+  return accounts.filter((a) => !a.archived).reduce((sum, a) => sum + (map.get(a.id) ?? 0) + (held?.get(a.id) ?? 0), 0);
 }
 
 /** 예산 있는 카테고리의 이번 달 지출 ÷ (예산 합 × 지난 날짜 비율) */
@@ -60,19 +64,19 @@ export function surfaceOf(pace: number | null): Surface {
   return 'hot';
 }
 
-export function planetState(accounts: Account[], categories: Category[], transactions: Transaction[], today: string): PlanetState {
-  const netWorth = netWorthAt(accounts, transactions, today);
+export function planetState(accounts: Account[], categories: Category[], transactions: Transaction[], today: string, holdingsAt?: HoldingsAt): PlanetState {
+  const netWorth = netWorthAt(accounts, transactions, today, holdingsAt);
   const now = stageOf(netWorth);
   // 오를 때는 바로, 내릴 때는 월말 기준: 지난달 말 단계 아래로는 내려가지 않는다
   const lastMonthEnd = addDays(monthOf(today) + '-01', -1);
-  const stage = Math.max(now, stageOf(netWorthAt(accounts, transactions, lastMonthEnd)));
+  const stage = Math.max(now, stageOf(netWorthAt(accounts, transactions, lastMonthEnd, holdingsAt)));
   const next = STAGES[stage + 1];
   const floor = STAGES[stage]!.min;
   const progress = !next ? 1 : floor === -Infinity ? 0 : Math.min(1, Math.max(0, (netWorth - floor) / (next.min - floor)));
   const remaining = next ? Math.max(0, next.min - netWorth) : null;
   const pace = budgetPace(categories, transactions, today);
   const cameIn = transactions.some((t) => t.date === today && ((t.type === 'income' && t.amount > 0) || (t.type === 'expense' && t.amount < 0 && t.settlementId)));
-  const rose = now > stageOf(netWorthAt(accounts, transactions, addDays(today, -1)));
+  const rose = now > stageOf(netWorthAt(accounts, transactions, addDays(today, -1), holdingsAt));
   return { stage, netWorth, progress, remaining, surface: surfaceOf(pace), pace, shower: cameIn || rose };
 }
 

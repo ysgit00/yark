@@ -7,6 +7,8 @@ export interface Account {
   name: string;
   type: AccountType;
   aliases: string[];
+  /** 계좌번호 (시트에만 있다) */
+  number: string | null;
   /** 카드·후불: 대금 결제계좌, 페이머니: 충전계좌 */
   linkedAccountId: string | null;
   maturityDate: string | null;
