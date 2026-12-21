@@ -7,8 +7,8 @@ import { todayKST } from './domain/dates';
 import type { ParseContext, Draft } from './domain/parser';
 import { nameFromDesc, settlementStatuses } from './domain/settlement';
 import { cardPaymentSuggestions, recurringSuggestions } from './domain/suggestions';
-import { availableCash, cardStatuses, spendingByCategory } from './domain/summary';
-import type { Account, CardCycle, Category, Instrument, Recurring, Settlement, Transaction } from './domain/types';
+import { availableCash, cardStatuses } from './domain/summary';
+import { isCard, isDebt, type Account, type CardCycle, type Category, type Instrument, type Recurring, type Settlement, type Transaction } from './domain/types';
 
 /** 날짜가 바뀌어도 화면이 따라가도록 1분마다 갱신 */
 export const today = ref(todayKST());
@@ -38,7 +38,6 @@ export const instrumentById = (id: string | null) => instruments.value.find((i) 
 export const balanceMap = computed(() => balances(transactions.value, today.value));
 export const cards = computed(() => cardStatuses(accounts.value, cycles.value, transactions.value, today.value));
 export const cash = computed(() => availableCash(accounts.value, cards.value, transactions.value, today.value));
-export const thisMonthSpending = computed(() => spendingByCategory(transactions.value, today.value.slice(0, 7)));
 
 export const suggestions = computed(() => [
   ...cardPaymentSuggestions(cards.value, today.value),
@@ -124,8 +123,11 @@ export const rememberUsed = (d: Draft) =>
   d.type === 'expense' && localStorage.setItem(LAST_KEY, JSON.stringify({ accountId: d.accountId, instrumentId: d.instrumentId }));
 
 export const isCardAccount = (id: string | null) => {
-  const t = accountById(id)?.type;
-  return t === 'credit_card' || t === 'postpaid';
+  const a = accountById(id);
+  return !!a && isCard(a);
 };
 /** 카드·후불·대출: 개시 잔액을 갚을 금액(양수)으로 입력받는다 */
-export const isDebtAccount = (id: string | null) => isCardAccount(id) || accountById(id)?.type === 'loan';
+export const isDebtAccount = (id: string | null) => {
+  const a = accountById(id);
+  return !!a && isDebt(a);
+};

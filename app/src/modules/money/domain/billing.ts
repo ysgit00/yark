@@ -42,8 +42,6 @@ export interface Statement {
 
 export interface CardSummary {
   statements: Statement[];
-  /** 청구액보다 더 낸 돈 */
-  credit: number;
 }
 
 /**
@@ -81,7 +79,7 @@ export function cardSummary(accountId: string, cycles: CardCycle[], transactions
     return { month, payDate: payDate(cycles, month), charged, paid, unpaid: Math.max(0, charged - paid) };
   });
 
-  return { statements, credit: pool };
+  return { statements };
 }
 
 /** 아직 결제 안 된 금액 중 청구월이 upToMonth 이하인 것의 합 */

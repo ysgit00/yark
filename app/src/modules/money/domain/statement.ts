@@ -9,8 +9,6 @@ export interface StatementRow {
   /** 들어오면 +, 나가면 − */
   amount: number;
   balance: number | null;
-  /** 원문에서 몇 번째 줄인지 */
-  line: number;
   /** 같은 시각끼리의 시간 순서 (원문이 최신순이면 아래 줄이 먼저) */
   seq: number;
 }
@@ -161,7 +159,6 @@ export function parseStatement(text: string): ParsedStatement {
       amount,
       // 비어 있으면 잔액 없음 (카드 내역의 '결제후 잔액' 등)
       balance: cols.balance !== undefined && cells[cols.balance] ? parseNumber(cells[cols.balance]) : null,
-      line: index + 1,
       seq: 0,
     });
   });

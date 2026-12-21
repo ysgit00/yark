@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { accounts, cycles, recurring, tx } from './fixtures';
 import { cardPaymentSuggestions, recurringSuggestions } from './suggestions';
-import { availableCash, cardStatuses, spendingByCategory } from './summary';
+import { availableCash, cardStatuses } from './summary';
 
 const txs = [
   tx({ type: 'opening', amount: 1_000_000, accountId: 'bankA' }),
@@ -23,12 +23,6 @@ describe('홈 숫자', () => {
     const today = '2027-01-10';
     const cards = cardStatuses(accounts, cycles, txs, today);
     expect(availableCash(accounts, cards, txs, today)).toBe(1_000_000 + 46_000 - 300_000 - 19_000);
-  });
-
-  it('카테고리별 지출은 사용일 기준, 환불 차감', () => {
-    const s = spendingByCategory(txs, '2027-01');
-    expect(s.get('food')).toBe(19_000);
-    expect(s.get('cafe')).toBe(4_000);
   });
 });
 

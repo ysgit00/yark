@@ -66,7 +66,6 @@ describe('cardSummary', () => {
     ]);
     expect(unpaidUpTo(summary, '2027-01')).toBe(0);
     expect(unpaidUpTo(summary, '2027-02')).toBe(15_000);
-    expect(summary.credit).toBe(0);
   });
 
   it('환불은 그 청구월 청구액을 줄이고, 청구액보다 큰 환불·초과 결제는 크레딧', () => {
@@ -80,7 +79,6 @@ describe('cardSummary', () => {
       ['2027-02', 7_000, 0],
       ['2027-03', -1_000, 0],
     ]);
-    expect(summary.credit).toBe(1_000);
   });
 });
 

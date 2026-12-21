@@ -1,4 +1,4 @@
-// 홈 화면 숫자: 가용 현금, 카드별 결제 예정, 이번 달 지출
+// 홈 화면 숫자: 가용 현금, 카드별 결제 예정
 
 import { balances } from './balance';
 import { cardSummary, unpaidUpTo, type CardSummary } from './billing';
@@ -38,14 +38,4 @@ export function availableCash(accounts: Account[], cards: CardStatus[], transact
   const cash = accounts.filter((a) => a.type === 'bank').reduce((sum, a) => sum + (bal.get(a.id) ?? 0), 0);
   const due = cards.reduce((sum, c) => sum + c.dueThisMonth + c.dueNextMonth, 0);
   return cash - due;
-}
-
-/** 그 달의 카테고리별 지출 (환불 차감, 소비 기준) */
-export function spendingByCategory(transactions: Transaction[], month: string): Map<string | null, number> {
-  const result = new Map<string | null, number>();
-  for (const tx of transactions) {
-    if (tx.type !== 'expense' || monthOf(tx.date) !== month) continue;
-    result.set(tx.categoryId, (result.get(tx.categoryId) ?? 0) + tx.amount);
-  }
-  return result;
 }

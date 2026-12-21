@@ -4,12 +4,13 @@ import { computed } from 'vue';
 import { save, store, retryPending } from '../../../core/store';
 import { go } from '../../../core/router';
 import { settlementLabel, type SettlementStatus } from '../domain/settlement';
+import { monthSummary } from '../domain/stats';
 import type { Suggestion } from '../domain/suggestions';
 import { openEdit, openNew, openRefund, removeTx } from '../editor';
 import { formatDate, formatWon } from '../format';
 import TxList from '../components/TxList.vue';
 import {
-  accountById, cards, cash, categories, emptyDraft, openSettlements, saveTransaction, settlements, suggestions, thisMonthSpending, transactions,
+  accountById, accounts, cards, cash, emptyDraft, openSettlements, saveTransaction, settlements, suggestions, today, transactions,
 } from '../useMoney';
 
 // 받을 돈: 정산 대기 중인 사람별 남은 금액
@@ -21,11 +22,7 @@ async function closeSettlement(s: SettlementStatus) {
   if (ok) await save('settlements', [{ ...s.settlement, closed: true }]);
 }
 
-const spent = computed(() => [...thisMonthSpending.value.values()].reduce((a, b) => a + b, 0));
-const budget = computed(() =>
-  categories.value.filter((c) => c.kind === 'expense' && !c.archived).reduce((sum, c) => sum + (c.monthlyBudget ?? 0), 0),
-);
-const budgetPercent = computed(() => (budget.value ? Math.min(100, Math.round((spent.value / budget.value) * 100)) : 0));
+const spent = computed(() => monthSummary(transactions.value, accounts.value, today.value.slice(0, 7)).expense);
 const recent = computed(() => transactions.value.slice(0, 8));
 const visibleCards = computed(() => cards.value.filter((c) => c.dueThisMonth || c.dueNextMonth));
 
@@ -70,8 +67,7 @@ const skip = (s: Suggestion) =>
   </section>
 
   <van-cell-group inset title="이번 달 지출">
-    <van-cell :title="formatWon(spent)" :value="budget ? `예산 ${formatWon(budget)}` : '통계 보기'" is-link @click="go('stats')" />
-    <div v-if="budget" class="progress"><van-progress :percentage="budgetPercent" :show-pivot="false" /></div>
+    <van-cell :title="formatWon(spent)" value="통계 보기" is-link @click="go('stats')" />
   </van-cell-group>
 
   <van-cell-group v-if="visibleCards.length" inset title="카드 결제 예정">
@@ -113,7 +109,6 @@ const skip = (s: Suggestion) =>
 .hero__label { color: var(--van-text-color-2); font-size: 13px; }
 .hero__value { font-size: 28px; font-weight: 700; margin: 4px 0; }
 .hero__sub { color: var(--van-text-color-3); font-size: 12px; }
-.progress { padding: 0 16px 12px; background: #fff; }
 .muted { color: var(--van-text-color-3); font-size: 12px; }
 .section-title { padding: 16px 16px 8px; color: var(--van-text-color-2); font-size: 14px; }
 </style>
