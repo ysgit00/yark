@@ -75,6 +75,12 @@ async function copyNumber(n: string) {
 }
 const actual = ref('');
 
+/** 증권 계좌에서: 그 계좌가 선택된 매수 폼 */
+function tradeFor(a: Account) {
+  selected.value = null;
+  openNew(emptyDraft({ type: 'buy', accountId: a.id, categoryId: null }), `${a.name} 매수·매도`);
+}
+
 function openingFor(a: Account) {
   selected.value = null;
   const start = settings.value.startDate ?? today.value;
@@ -155,7 +161,10 @@ async function adjust() {
       v-model="actual" type="number" placeholder="앱·통장에 보이는 금액"
       :label="selected && isDebt(selected) ? (isCard(selected) ? '실제 갚을 금액' : '남은 원금') : selected && held(selected).length ? '실제 예수금' : '실제 잔액'"
     />
-    <div class="dialog-link"><van-button size="small" plain @click="selected && openingFor(selected)">개시 잔액 입력</van-button></div>
+    <div class="dialog-link">
+      <van-button v-if="selected?.type === 'brokerage'" size="small" type="primary" plain @click="tradeFor(selected)">매수·매도 기록</van-button>
+      <van-button size="small" plain @click="selected && openingFor(selected)">개시 잔액 입력</van-button>
+    </div>
   </van-dialog>
 </template>
 
@@ -166,7 +175,7 @@ async function adjust() {
 .hero__value { font-size: 28px; font-weight: 700; margin-top: 4px; }
 .muted { color: var(--van-text-color-3); font-size: 12px; }
 .add { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
-.dialog-link { padding: 8px 16px 16px; text-align: center; }
+.dialog-link { padding: 8px 16px 16px; display: flex; gap: 8px; justify-content: center; }
 .stale { margin: 8px 16px 0; padding: 10px 12px; font-size: 12px; color: var(--pink-dark); }
 .up { color: var(--income); }
 .down { color: var(--pink-dark); }

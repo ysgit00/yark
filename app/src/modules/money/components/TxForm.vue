@@ -40,14 +40,20 @@ const amount = ref(initial ? String(initial) : ''); // 0이면 비워 두고 바
 const value = computed(() => Math.round(Number(amount.value)) || 0);
 
 const brokerages = computed(() => accounts.value.filter((a) => a.type === 'brokerage' && (!a.archived || a.id === form.accountId)));
+// 첫 줄: 지출·수입·이체·투자. 투자를 고르면 아래에 매수·매도 (매매는 드물어서 한 단계 안쪽에)
 const TYPES = computed(() => [
   ['expense', '지출'],
   ['income', '수입'],
   ['transfer', '이체'],
-  ...(brokerages.value.length ? [['buy', '매수'], ['sell', '매도']] as const : []),
+  ...(brokerages.value.length ? [['trade', '투자'] as const] : []),
   ...(props.draft.type === 'opening' ? [['opening', '개시 잔액'] as const] : []),
 ] as const);
 const isTrade = computed(() => form.type === 'buy' || form.type === 'sell');
+const typeOn = (v: string) => (v === 'trade' ? isTrade.value : form.type === v);
+function pickType(v: string) {
+  if (v !== 'trade') form.type = v as Draft['type'];
+  else if (!isTrade.value) form.type = 'buy';
+}
 
 const activeAccounts = computed(() =>
   isTrade.value ? brokerages.value : accounts.value.filter((a) => !a.archived || a.id === form.accountId));
@@ -191,8 +197,14 @@ async function submit() {
     <div class="tx-form__title">{{ title ?? '거래' }}</div>
     <div class="types">
       <button
-        v-for="[v, label] in TYPES" :key="v" type="button" class="types__btn" :class="{ on: form.type === v }"
-        @click="form.type = v"
+        v-for="[v, label] in TYPES" :key="v" type="button" class="types__btn" :class="{ on: typeOn(v) }"
+        @click="pickType(v)"
+      >{{ label }}</button>
+    </div>
+    <div v-if="isTrade" class="sides" role="radiogroup" aria-label="매수·매도">
+      <button
+        v-for="[v, label] in [['buy', '매수'], ['sell', '매도']] as const" :key="v" type="button" role="radio"
+        class="sides__btn" :class="{ on: form.type === v }" :aria-checked="form.type === v" @click="form.type = v"
       >{{ label }}</button>
     </div>
 
@@ -296,6 +308,9 @@ async function submit() {
 .tx-form__title { font-weight: 600; font-size: 16px; padding: 0 16px 12px; }
 .types { display: flex; gap: 6px; padding: 0 16px 12px; }
 .types__btn { flex: 1; padding: 8px 0; border: 0; clip-path: var(--px); box-shadow: inset 0 0 0 2px var(--ink); background: #fff; font: inherit; font-size: 14px; color: var(--van-text-color-2); }
+.sides { display: flex; margin: -4px 16px 12px; box-shadow: inset 0 0 0 2px var(--ink); clip-path: var(--px); }
+.sides__btn { flex: 1; padding: 6px 0; border: 0; background: #fff; font: inherit; font-size: 13px; color: var(--van-text-color-2); }
+.sides__btn.on { background: var(--ink); color: #fff; font-weight: 700; }
 .types__btn.on { background: linear-gradient(180deg, #a8f0e4, var(--mint)); box-shadow: inset 0 0 0 2px var(--ink), inset 0 -3px 0 #34a99b; color: var(--ink); font-weight: 700; }
 .amount { display: flex; align-items: baseline; gap: 6px; margin: 0 16px 12px; padding: 10px 14px; background: #fff; clip-path: var(--px); box-shadow: inset 0 0 0 2px var(--ink); }
 .amount__label { color: var(--van-text-color-2); font-size: 13px; white-space: nowrap; }
