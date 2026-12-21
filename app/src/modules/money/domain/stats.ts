@@ -15,6 +15,15 @@ export interface MonthSummary {
   left: number;
 }
 
+/** 저축·상환 계산에 쓰는 이체의 부호: 입출금 → 저축 +1, 저축 → 입출금 −1, 그 밖은 0 */
+export function savingSign(t: Transaction, typeOf: Map<string, Account['type']>): 1 | -1 | 0 {
+  if (t.type !== 'transfer') return 0;
+  const from = typeOf.get(t.accountId), to = typeOf.get(t.toAccountId ?? '');
+  if (from === 'bank' && to && SAVING_TYPES.has(to)) return 1;
+  if (to === 'bank' && from && SAVING_TYPES.has(from)) return -1;
+  return 0;
+}
+
 export function monthSummary(transactions: Transaction[], accounts: Account[], month: string): MonthSummary {
   const type = new Map(accounts.map((a) => [a.id, a.type]));
   let income = 0, expense = 0, saving = 0;
@@ -22,11 +31,7 @@ export function monthSummary(transactions: Transaction[], accounts: Account[], m
     if (monthOf(t.date) !== month) continue;
     if (t.type === 'income') income += t.amount;
     else if (t.type === 'expense') expense += t.amount;
-    else if (t.type === 'transfer') {
-      const from = type.get(t.accountId), to = type.get(t.toAccountId ?? '');
-      if (from === 'bank' && to && SAVING_TYPES.has(to)) saving += t.amount;
-      else if (to === 'bank' && from && SAVING_TYPES.has(from)) saving -= t.amount;
-    }
+    else saving += savingSign(t, type) * t.amount;
   }
   return { income, expense, saving, left: income - expense - saving };
 }

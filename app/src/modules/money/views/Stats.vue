@@ -74,24 +74,24 @@ async function fillFromLastMonth() {
   </div>
 
   <section class="summary">
-    <div class="summary__item">
+    <div class="summary__item" role="button" @click="go(`history/${month}/type/income`)">
       <div class="summary__label">수입</div>
       <div class="summary__value plus">{{ formatWon(summary.income) }}</div>
     </div>
-    <div class="summary__item">
+    <div class="summary__item" role="button" @click="go(`history/${month}/type/expense`)">
       <div class="summary__label">지출</div>
       <div class="summary__value">{{ formatWon(summary.expense) }}</div>
       <div v-if="delta(summary.expense, previous.expense)" class="delta" :class="{ up: delta(summary.expense, previous.expense)!.up }">
         지난달 대비 {{ delta(summary.expense, previous.expense)!.text }}
       </div>
     </div>
-    <div class="summary__item">
+    <div class="summary__item" role="button" @click="go(`history/${month}/type/saving`)">
       <div class="summary__label">저축·상환</div>
       <div class="summary__value">{{ formatWon(summary.saving) }}</div>
       <div v-if="summary.saving < 0" class="muted">저축에서 꺼내 씀</div>
       <div v-else-if="savingRate !== null" class="muted">저축률 {{ savingRate }}%</div>
     </div>
-    <div class="summary__item">
+    <div class="summary__item" role="button" @click="go(`history/${month}`)">
       <div class="summary__label">남은 돈</div>
       <div class="summary__value" :class="{ minus: summary.left < 0 }">{{ formatWon(summary.left) }}</div>
     </div>
@@ -158,7 +158,7 @@ async function fillFromLastMonth() {
 .month { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 12px; }
 .month__label { font-weight: 600; min-width: 100px; text-align: center; }
 .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 16px 4px; }
-.summary__item { background: #fff; clip-path: var(--px); box-shadow: inset 0 0 0 2px var(--ink); padding: 12px; }
+.summary__item { cursor: pointer; background: #fff; clip-path: var(--px); box-shadow: inset 0 0 0 2px var(--ink); padding: 12px; }
 .summary__label { color: var(--van-text-color-2); font-size: 12px; }
 .summary__value { font-size: 18px; font-weight: 700; margin-top: 2px; }
 .plus { color: var(--income); }
