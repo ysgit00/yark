@@ -3,12 +3,12 @@
 import { showConfirmDialog, showToast } from 'vant';
 import { computed, ref, watch } from 'vue';
 import { save } from '../../../core/store';
-import { suggestBudgets, variableSpent } from '../domain/budget';
+import { budgetFor, budgetKey, suggestBudgets, variableSpent, type MonthBudget } from '../domain/budget';
 import { go, route } from '../../../core/router';
 import { addMonths } from '../domain/dates';
 import { cardUsage, categoryBreakdown, monthlyTrend, monthSummary } from '../domain/stats';
 import { formatWon } from '../format';
-import { accounts, categories, categoryById, instruments, settings, today, totalBudget, transactions } from '../useMoney';
+import { accounts, categories, categoryById, instruments, settings, today, transactions } from '../useMoney';
 import CatIcon from '../../../core/pixel/CatIcon.vue';
 import PixelIcon from '../../../core/pixel/PixelIcon.vue';
 
@@ -38,10 +38,22 @@ function delta(now: number, before: number) {
 }
 const height = (v: number) => `${Math.max(0, (v / trendMax.value) * 100)}%`;
 
-// ── 예산: 월 총예산(고정비 제외)과 카테고리 예산. 금액은 설정에서도 고칠 수 있다 ──
+// ── 예산: 보고 있는 달의 총예산(고정비 제외)과 카테고리 예산. 고치면 그 달부터 적용 ──
 const variable = computed(() => variableSpent(transactions.value, categories.value, month.value));
 const pctOf = (spent: number, limit: number) => `${Math.round((spent / limit) * 100)}%`;
-const budgetOf = (id: string | null) => categoryById(id)?.monthlyBudget ?? null;
+const mb = computed(() => budgetFor(settings.value, categories.value, month.value));
+const totalBudget = computed(() => mb.value.total);
+const budgetOf = (id: string | null) => (id ? mb.value.cats[id] ?? null : null);
+/** 정한 달이 아니면 어디서 이어 왔는지 */
+const budgetNote = computed(() => (mb.value.from === month.value ? `${label(month.value)}에 정함` : mb.value.from ? `${label(mb.value.from)} 예산을 이어 씀` : '기본 예산'));
+const monthlyCats = computed(() => categories.value.filter((c) => c.kind === 'expense' && !c.archived && !c.fixed));
+async function saveBudget(next: Omit<MonthBudget, 'from'>) {
+  const cats = Object.fromEntries(Object.entries(next.cats).filter(([, v]) => v > 0));
+  await save('settings', [{ id: budgetKey(month.value), value: JSON.stringify({ total: next.total, cats }) }]);
+  showToast(`${label(month.value)}부터 적용했어요`);
+}
+const won = (s: string) => Math.max(0, Math.round(Number(s) || 0));
+
 const editingTotal = ref(false);
 const totalInput = ref('');
 function openTotal() {
@@ -50,19 +62,30 @@ function openTotal() {
 }
 async function saveTotal() {
   editingTotal.value = false;
-  await save('settings', [{ id: 'monthlyBudget', value: String(Math.max(0, Math.round(Number(totalInput.value) || 0))) }]);
+  await saveBudget({ total: won(totalInput.value) || null, cats: mb.value.cats });
 }
+
+const editingCats = ref(false);
+const catInputs = ref<Record<string, string>>({});
+function openCats() {
+  catInputs.value = Object.fromEntries(monthlyCats.value.map((c) => [c.id, mb.value.cats[c.id] ? String(mb.value.cats[c.id]) : '']));
+  editingCats.value = true;
+}
+async function saveCats() {
+  editingCats.value = false;
+  const cats = { ...mb.value.cats };
+  for (const [id, v] of Object.entries(catInputs.value)) cats[id] = won(v);
+  await saveBudget({ total: mb.value.total, cats });
+}
+
 async function fillFromLastMonth() {
-  const s = suggestBudgets(transactions.value, categories.value, today.value);
+  const s = suggestBudgets(transactions.value, categories.value, `${month.value}-01`);
   if (!s.total) return showToast('지난달 지출이 없어요');
   const ok = await showConfirmDialog({
-    message: `지난달 지출로 총예산 ${formatWon(s.total)}과 카테고리 ${s.byCategory.size}개 예산을 채울까요? (만 원 단위 올림, 고정비 제외)`,
+    message: `${label(addMonths(month.value, -1))} 지출로 ${label(month.value)} 총예산 ${formatWon(s.total)}과 카테고리 ${s.byCategory.size}개 예산을 채울까요? (만 원 단위 올림, 고정비 제외)`,
   }).then(() => true, () => false);
   if (!ok) return;
-  await save('settings', [{ id: 'monthlyBudget', value: String(s.total) }]);
-  const rows = categories.value.filter((c) => s.byCategory.has(c.id)).map((c) => ({ ...c, monthlyBudget: s.byCategory.get(c.id)! }));
-  if (rows.length) await save('categories', rows);
-  showToast('예산을 채웠어요');
+  await saveBudget({ total: s.total, cats: { ...mb.value.cats, ...Object.fromEntries(s.byCategory) } });
 }
 </script>
 
@@ -101,10 +124,20 @@ async function fillFromLastMonth() {
     <van-cell title="월 총예산" :label="totalBudget ? `고정비 뺀 지출 ${formatWon(variable)} · ${pctOf(variable, totalBudget)}` : '고정비를 뺀 한 달 지출 한도'" is-link @click="openTotal">
       <template #value>{{ totalBudget ? formatWon(totalBudget) : '없음' }}</template>
     </van-cell>
+    <van-cell title="카테고리 예산" :label="budgetNote" is-link @click="openCats">
+      <template #value>{{ Object.keys(mb.cats).length ? `${Object.keys(mb.cats).length}개` : '없음' }}</template>
+    </van-cell>
     <van-cell title="지난달 지출로 채우기" label="총예산과 카테고리 예산을 한 번에" is-link @click="fillFromLastMonth" />
   </van-cell-group>
-  <van-dialog :show="editingTotal" title="월 총예산" show-cancel-button @confirm="saveTotal" @cancel="editingTotal = false">
+  <van-dialog :show="editingTotal" :title="`${label(month)} 총예산`" show-cancel-button @confirm="saveTotal" @cancel="editingTotal = false">
     <van-field v-model="totalInput" type="digit" label="금액" placeholder="0이면 예산 끔" />
+    <div class="dialog-note">{{ label(month) }}부터 적용돼요. 다음 달들도 따로 정하기 전까지 이 값을 써요.</div>
+  </van-dialog>
+  <van-dialog :show="editingCats" :title="`${label(month)} 카테고리 예산`" show-cancel-button @confirm="saveCats" @cancel="editingCats = false">
+    <div class="cat-budgets">
+      <van-field v-for="c in monthlyCats" :key="c.id" v-model="catInputs[c.id]" type="digit" :label="c.name" placeholder="없음" />
+    </div>
+    <div class="dialog-note">{{ label(month) }}부터 적용돼요. 비우면 그 카테고리 예산 없음.</div>
   </van-dialog>
 
   <van-cell-group inset title="카테고리별 지출">
@@ -181,4 +214,6 @@ async function fillFromLastMonth() {
 .trend__label { font-size: 12px; color: var(--van-text-color-2); padding: 4px 0; }
 .legend { display: flex; align-items: center; gap: 4px; justify-content: flex-end; padding: 0 16px 12px; margin: 0 16px; background: #fff; box-shadow: inset 2px 0 0 var(--ink), inset -2px 0 0 var(--ink), inset 0 -2px 0 var(--ink); font-size: 12px; color: var(--van-text-color-2); }
 .dot { width: 8px; height: 8px; display: inline-block; margin-left: 8px; }
+.dialog-note { padding: 4px 16px 12px; font-size: 12px; color: var(--van-text-color-2); }
+.cat-budgets { max-height: 50vh; overflow-y: auto; }
 </style>

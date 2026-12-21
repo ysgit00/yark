@@ -94,7 +94,7 @@ export const TABLES: Record<string, TableDef> = {
       { key: 'name', label: '이름', type: 'text' },
       { key: 'icon', label: '아이콘', type: 'icon', default: '❓' },
       { key: 'keywords', label: '키워드', type: 'list', default: [] },
-      { key: 'monthlyBudget', label: '월예산', type: 'number' },
+      { key: 'monthlyBudget', label: '기본 월예산 (월별 예산을 정하기 전)', type: 'number' },
       { key: 'fixed', label: '고정비 (총예산에서 뺌)', type: 'boolean', default: false },
       ...sortAndArchive,
     ],
@@ -217,7 +217,7 @@ export const SETTING_LABELS: Record<string, string> = {
   startDate: '기록 시작일',
   defaultAccountId: '채팅 기본 계좌',
   defaultExpenseCategoryId: '기본 지출 카테고리',
-  monthlyBudget: '월 총예산',
+  monthlyBudget: '기본 월 총예산 (월별 예산을 정하기 전)',
 };
 
 /** 시트에서 온 값을 스키마 타입으로. 스키마에 없는 칸은 그대로 둔다 */

@@ -110,7 +110,7 @@ body {
 .van-tabbar::after,
 .van-hairline--top-bottom::after { display: none; }
 .van-popup--bottom { border-top: 2px solid var(--ink); }
-.van-dialog { box-shadow: inset 0 0 0 2px var(--ink), 4px 4px 0 #c9b8f5; clip-path: none; }
+.van-dialog { border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--shadow); }
 .van-dialog__header { font-family: var(--title-font); font-size: 14px; font-weight: 400; }
 .van-toast { border-radius: 0; font-family: var(--van-base-font); }
 .van-field__control { font-family: var(--van-base-font); }

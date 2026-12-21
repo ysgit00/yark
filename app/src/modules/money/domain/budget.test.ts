@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { budgetStatus, suggestBudgets, variableSpent } from './budget';
+import { budgetFor, budgetStatus, suggestBudgets, variableSpent, withMonthBudgets } from './budget';
 import { categories as base, tx } from './fixtures';
 
 const categories = [
@@ -34,5 +34,23 @@ describe('suggestBudgets', () => {
     const s = suggestBudgets(txs, categories, '2027-01-11');
     expect(s.total).toBe(140_000);
     expect(Object.fromEntries(s.byCategory)).toEqual({ food: 130_000, cafe: 10_000 });
+  });
+});
+
+describe('budgetFor (월별 예산)', () => {
+  const settings = {
+    monthlyBudget: '300000',
+    'budget@2027-01': JSON.stringify({ total: 400_000, cats: { food: 120_000 } }),
+    'budget@2027-03': JSON.stringify({ total: 350_000, cats: { gift: 200_000 } }),
+  };
+  it('월별 값이 없으면 기본값 (설정 + 카테고리)', () =>
+    expect(budgetFor(settings, categories, '2026-12')).toEqual({ total: 300_000, cats: { food: 100_000, cafe: 50_000 }, from: null }));
+  it('그 달 값', () => expect(budgetFor(settings, categories, '2027-01')).toEqual({ total: 400_000, cats: { food: 120_000 }, from: '2027-01' }));
+  it('정하지 않은 달은 직전에 정한 달 값을 이어 쓴다', () => expect(budgetFor(settings, categories, '2027-02').from).toBe('2027-01'));
+  it('나중 달 값은 앞 달에 영향 없음', () => expect(budgetFor(settings, categories, '2027-04').cats).toEqual({ gift: 200_000 }));
+  it('깨진 값은 기본값', () => expect(budgetFor({ 'budget@2027-01': '{', monthlyBudget: '1' }, categories, '2027-01').total).toBe(1));
+  it('withMonthBudgets: 그 달 예산만 남긴다', () => {
+    const c = withMonthBudgets(categories, budgetFor(settings, categories, '2027-01'));
+    expect(c.filter((x) => x.monthlyBudget).map((x) => [x.id, x.monthlyBudget])).toEqual([['food', 120_000]]);
   });
 });

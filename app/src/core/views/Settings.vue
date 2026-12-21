@@ -20,8 +20,11 @@ const managed = Object.values(TABLES).filter((t) => t.managed);
 /** 고를 수 있는 픽셀 아이콘 + (예전에 넣은 다른 이모지가 있으면) 그것도 */
 const iconChoices = (current: unknown) =>
   typeof current === 'string' && current && !PICKABLE_ICONS.includes(current) ? [current, ...PICKABLE_ICONS] : PICKABLE_ICONS;
+// settings의 'key@YYYY-MM' 행(월별 예산 등)은 각 화면에서 고치므로 목록에서 뺀다
 const list = computed(() =>
-  def.value ? [...rows(def.value.name)].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)) : [],
+  def.value
+    ? rows(def.value.name).filter((r) => def.value!.name !== 'settings' || !String(r.id).includes('@')).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+    : [],
 );
 
 // ---------- 편집 ----------

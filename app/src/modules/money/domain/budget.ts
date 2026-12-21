@@ -1,7 +1,41 @@
 // 예산: 월 총예산(고정비 카테고리 제외 지출의 한도) + 카테고리별 예산(선택). 이월 없음.
+// 달마다 다를 수 있다: 설정 `budget@YYYY-MM` = {"total":…, "cats":{카테고리id:금액}}.
+// 그 달 값이 없으면 가장 가까운 이전 달 값을 이어 쓰고, 그것도 없으면 기본값(설정 monthlyBudget + 카테고리 monthlyBudget).
 
 import { addMonths, lastDay, monthOf } from './dates';
 import type { Category, Transaction } from './types';
+
+export interface MonthBudget {
+  total: number | null;
+  /** 카테고리 id → 예산 */
+  cats: Record<string, number>;
+  /** 이 값을 정한 달 (기본값이면 null) */
+  from: string | null;
+}
+
+export const budgetKey = (month: string) => `budget@${month}`;
+
+export function budgetFor(settings: Record<string, string | undefined>, categories: Category[], month: string): MonthBudget {
+  const from = Object.keys(settings)
+    .filter((k) => k.startsWith('budget@') && k.slice(7) <= month)
+    .sort()
+    .pop();
+  if (from) {
+    try {
+      const v = JSON.parse(settings[from] ?? '{}') as { total?: number | null; cats?: Record<string, number> };
+      return { total: Number(v.total) || null, cats: v.cats ?? {}, from: from.slice(7) };
+    } catch {
+      /* 깨진 값은 무시하고 기본값 */
+    }
+  }
+  const cats = Object.fromEntries(categories.filter((c) => (c.monthlyBudget ?? 0) > 0).map((c) => [c.id, c.monthlyBudget!]));
+  return { total: Number(settings.monthlyBudget) || null, cats, from: null };
+}
+
+/** 카테고리의 monthlyBudget을 그 달 예산으로 바꾼 목록 (예산 계산·표시용) */
+export function withMonthBudgets(categories: Category[], b: MonthBudget): Category[] {
+  return categories.map((c) => ({ ...c, monthlyBudget: b.cats[c.id] ?? null }));
+}
 
 /** 그 달 고정비를 뺀 지출 (환불·정산으로 받은 돈은 빠진다). upTo까지만 */
 export function variableSpent(transactions: Transaction[], categories: Category[], month: string, upTo?: string): number {
