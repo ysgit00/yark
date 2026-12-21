@@ -10,6 +10,7 @@ import { CASH_USD } from '../domain/holdings';
 import { openEdit, openNew, openRefund, openSettlementEdit, removeTx } from '../editor';
 import { formatDate, formatWon } from '../format';
 import HomeHero from '../components/HomeHero.vue';
+import PixelIcon from '../../../core/pixel/PixelIcon.vue';
 import TxList from '../components/TxList.vue';
 import {
   accountById, accounts, budget, cards, emptyDraft, holdings, openSettlements, saveTransaction, settlements, suggestions, today, transactions,
@@ -153,7 +154,7 @@ function skip(s: Suggestion) {
     >
       <template #value>
         <div>{{ formatWon(s.remaining) }}</div>
-        <van-button size="mini" plain @click.stop="closeSettlement(s)">끝내기</van-button>
+        <van-button size="mini" plain aria-label="안 받기" title="안 받기" @click.stop="closeSettlement(s)"><PixelIcon name="ban" :size="14" /></van-button>
       </template>
     </van-cell>
   </van-cell-group>

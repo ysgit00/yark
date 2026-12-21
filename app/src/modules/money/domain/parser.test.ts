@@ -138,3 +138,7 @@ describe('매수·매도', () => {
   });
   it('매매가 아니면 3주는 메모', () => expect(t('정기권 3주 50000').memo).toBe('정기권 3주'));
 });
+
+describe('입금', () => {
+  it('입금 = 수입 (정산 연결 후보가 된다)', () => expect(draft('민지 10000 입금')).toMatchObject({ type: 'income', amount: 10000, memo: '민지' }));
+});

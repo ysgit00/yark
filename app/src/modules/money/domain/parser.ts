@@ -31,7 +31,7 @@ export type ParseResult =
   | { ok: true; draft: Draft; keyword: string | null; /** 나 포함 정산 인원 */ split?: number }
   | { ok: false; error: string };
 
-const OPS = { 이체: 'transfer', 충전: 'charge', 취소: 'refund', 환불: 'refund', 수입: 'income', 매수: 'buy', 매도: 'sell' } as const;
+const OPS = { 이체: 'transfer', 충전: 'charge', 취소: 'refund', 환불: 'refund', 수입: 'income', 입금: 'income', 매수: 'buy', 매도: 'sell' } as const;
 type Op = (typeof OPS)[keyof typeof OPS];
 
 export function parseAmount(token: string): number | null {
