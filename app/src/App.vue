@@ -11,10 +11,12 @@ import Assets from './modules/money/views/Assets.vue';
 import History from './modules/money/views/History.vue';
 import Import from './modules/money/views/Import.vue';
 import Home from './modules/money/views/Home.vue';
+import Stats from './modules/money/views/Stats.vue';
 
 const TABS = [
   { name: 'home', label: '홈', icon: 'home-o', view: Home },
   { name: 'history', label: '내역', icon: 'orders-o', view: History },
+  { name: 'stats', label: '통계', icon: 'chart-trending-o', view: Stats },
   { name: 'assets', label: '자산', icon: 'balance-o', view: Assets },
 ];
 

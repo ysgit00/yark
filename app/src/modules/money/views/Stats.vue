@@ -1,0 +1,138 @@
+<script setup lang="ts">
+// 통계: 월 요약, 카테고리별 지출, 카드별 사용, 월별 추이. 계산은 domain/stats.ts
+import { computed, ref, watch } from 'vue';
+import { go, route } from '../../../core/router';
+import { addMonths } from '../domain/dates';
+import { cardUsage, categoryBreakdown, monthlyTrend, monthSummary } from '../domain/stats';
+import { formatWon } from '../format';
+import { accounts, categoryById, instruments, settings, today, transactions } from '../useMoney';
+
+const isMonth = (s: string | undefined) => !!s && /^\d{4}-\d{2}$/.test(s);
+const month = ref(isMonth(route.value[1]) ? route.value[1]! : today.value.slice(0, 7));
+watch(route, (r) => r[0] === 'stats' && isMonth(r[1]) && (month.value = r[1]!));
+
+const startDate = computed(() => settings.value.startDate ?? '0000-00-00');
+const label = (m: string) => `${Number(m.slice(0, 4))}년 ${Number(m.slice(5))}월`;
+const canGoBack = computed(() => addMonths(month.value, -1) >= startDate.value.slice(0, 7));
+
+const summary = computed(() => monthSummary(transactions.value, accounts.value, month.value));
+const previous = computed(() => monthSummary(transactions.value, accounts.value, addMonths(month.value, -1)));
+const savingRate = computed(() => (summary.value.income > 0 ? Math.round((summary.value.saving / summary.value.income) * 100) : null));
+const showPrevious = computed(() => addMonths(month.value, -1) >= startDate.value.slice(0, 7));
+
+const categoryRows = computed(() => categoryBreakdown(transactions.value, month.value));
+const cards = computed(() => cardUsage(transactions.value, accounts.value, instruments.value, month.value));
+const trend = computed(() => monthlyTrend(transactions.value, accounts.value, month.value, 6, startDate.value));
+const trendMax = computed(() => Math.max(1, ...trend.value.flatMap((t) => [t.income, t.expense])));
+
+/** 지난달 대비: 지출이 늘면 빨강(▲), 줄면 초록(▼) */
+function delta(now: number, before: number) {
+  const d = now - before;
+  if (!showPrevious.value || d === 0) return null;
+  return { text: `${d > 0 ? '▲' : '▼'} ${formatWon(Math.abs(d))}`, up: d > 0 };
+}
+const height = (v: number) => `${Math.max(0, (v / trendMax.value) * 100)}%`;
+</script>
+
+<template>
+  <div class="month">
+    <van-button icon="arrow-left" size="small" plain :disabled="!canGoBack" @click="month = addMonths(month, -1)" />
+    <span class="month__label">{{ label(month) }}</span>
+    <van-button icon="arrow" size="small" plain @click="month = addMonths(month, 1)" />
+  </div>
+
+  <section class="summary">
+    <div class="summary__item">
+      <div class="summary__label">수입</div>
+      <div class="summary__value plus">{{ formatWon(summary.income) }}</div>
+    </div>
+    <div class="summary__item">
+      <div class="summary__label">지출</div>
+      <div class="summary__value">{{ formatWon(summary.expense) }}</div>
+      <div v-if="delta(summary.expense, previous.expense)" class="delta" :class="{ up: delta(summary.expense, previous.expense)!.up }">
+        지난달 대비 {{ delta(summary.expense, previous.expense)!.text }}
+      </div>
+    </div>
+    <div class="summary__item">
+      <div class="summary__label">저축·상환</div>
+      <div class="summary__value">{{ formatWon(summary.saving) }}</div>
+      <div v-if="summary.saving < 0" class="muted">저축에서 꺼내 씀</div>
+      <div v-else-if="savingRate !== null" class="muted">저축률 {{ savingRate }}%</div>
+    </div>
+    <div class="summary__item">
+      <div class="summary__label">남은 돈</div>
+      <div class="summary__value" :class="{ minus: summary.left < 0 }">{{ formatWon(summary.left) }}</div>
+    </div>
+  </section>
+
+  <van-cell-group inset title="카테고리별 지출">
+    <van-cell v-if="!categoryRows.length" title="지출이 없어요" />
+    <van-cell
+      v-for="r in categoryRows" :key="r.categoryId ?? 'none'" clickable class="row"
+      @click="go(`history/${month}/category/${r.categoryId ?? 'none'}`)"
+    >
+      <template #title>
+        <div class="row__head">
+          <span>{{ categoryById(r.categoryId)?.icon }} {{ categoryById(r.categoryId)?.name ?? '카테고리 없음' }}</span>
+          <span class="muted">{{ r.share ? `${Math.round(r.share * 100)}%` : '' }}</span>
+        </div>
+        <div class="bar"><div class="bar__fill" :style="{ width: `${r.share * 100}%` }" /></div>
+      </template>
+      <template #value>
+        <div>{{ formatWon(r.amount) }}</div>
+        <div v-if="delta(r.amount, r.previous)" class="delta" :class="{ up: delta(r.amount, r.previous)!.up }">{{ delta(r.amount, r.previous)!.text }}</div>
+      </template>
+    </van-cell>
+  </van-cell-group>
+
+  <van-cell-group v-if="cards.length" inset title="카드별 사용">
+    <van-cell
+      v-for="c in cards" :key="c.kind + c.id" :title="c.name" clickable
+      :label="showPrevious ? `지난달 ${formatWon(c.previous)}` : undefined"
+      @click="go(`history/${month}/${c.kind}/${c.id}`)"
+    >
+      <template #value>{{ formatWon(c.amount) }}</template>
+    </van-cell>
+  </van-cell-group>
+
+  <van-cell-group v-if="trend.length > 1" inset title="월별 추이">
+    <div class="trend">
+      <button v-for="t in trend" :key="t.month" type="button" class="trend__col" :class="{ on: t.month === month }" @click="month = t.month">
+        <div class="trend__bars">
+          <div class="trend__bar income" :style="{ height: height(t.income) }" />
+          <div class="trend__bar expense" :style="{ height: height(t.expense) }" />
+        </div>
+        <div class="trend__label">{{ Number(t.month.slice(5)) }}월</div>
+      </button>
+    </div>
+    <div class="legend"><span class="dot income" /> 수입 <span class="dot expense" /> 지출</div>
+  </van-cell-group>
+</template>
+
+<style scoped>
+.month { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 12px; }
+.month__label { font-weight: 600; min-width: 100px; text-align: center; }
+.summary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 16px 4px; }
+.summary__item { background: #fff; border-radius: 8px; padding: 12px; }
+.summary__label { color: var(--van-text-color-2); font-size: 13px; }
+.summary__value { font-size: 18px; font-weight: 700; margin-top: 2px; }
+.plus { color: var(--van-primary-color); }
+.minus { color: #d93026; }
+.muted { color: var(--van-text-color-3); font-size: 12px; }
+.delta { font-size: 12px; color: #1a7f37; }
+.delta.up { color: #d93026; }
+.row :deep(.van-cell__title) { flex: 2; }
+.row__head { display: flex; justify-content: space-between; gap: 8px; }
+.bar { height: 6px; background: #f0f0f0; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+.bar__fill { height: 100%; background: var(--van-primary-color); }
+.trend { display: flex; gap: 4px; height: 140px; padding: 12px 16px 4px; background: #fff; }
+.trend__col { flex: 1; display: flex; flex-direction: column; border: 0; background: transparent; padding: 0; border-radius: 6px; }
+.trend__col.on { background: #f2f7ff; }
+.trend__bars { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 3px; }
+.trend__bar { width: 10px; border-radius: 3px 3px 0 0; min-height: 1px; }
+.income { background: var(--van-primary-color); }
+.expense { background: #f08c3a; }
+.trend__label { font-size: 12px; color: var(--van-text-color-2); padding: 4px 0; }
+.legend { display: flex; align-items: center; gap: 4px; justify-content: flex-end; padding: 0 16px 12px; background: #fff; font-size: 12px; color: var(--van-text-color-2); }
+.dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-left: 8px; }
+</style>

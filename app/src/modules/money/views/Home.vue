@@ -2,6 +2,7 @@
 import { showConfirmDialog } from 'vant';
 import { computed } from 'vue';
 import { save, store, retryPending } from '../../../core/store';
+import { go } from '../../../core/router';
 import { settlementLabel, type SettlementStatus } from '../domain/settlement';
 import type { Suggestion } from '../domain/suggestions';
 import { openEdit, openNew, openRefund, removeTx } from '../editor';
@@ -69,7 +70,7 @@ const skip = (s: Suggestion) =>
   </section>
 
   <van-cell-group inset title="이번 달 지출">
-    <van-cell :title="formatWon(spent)" :value="budget ? `예산 ${formatWon(budget)}` : '예산 미설정'" />
+    <van-cell :title="formatWon(spent)" :value="budget ? `예산 ${formatWon(budget)}` : '통계 보기'" is-link @click="go('stats')" />
     <div v-if="budget" class="progress"><van-progress :percentage="budgetPercent" :show-pivot="false" /></div>
   </van-cell-group>
 

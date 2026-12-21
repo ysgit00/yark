@@ -1,21 +1,43 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { route } from '../../../core/router';
 import TxList from '../components/TxList.vue';
 import { addMonths } from '../domain/dates';
 import { openEdit, openRefund, removeTx } from '../editor';
 import { formatWon } from '../format';
-import { accounts, categories, today, transactions } from '../useMoney';
+import { accounts, categories, instrumentById, today, transactions } from '../useMoney';
 
 const month = ref(today.value.slice(0, 7));
 const accountId = ref<string | null>(null);
 const categoryId = ref<string | null>(null);
+/** 통계의 '카테고리 없음'에서 왔을 때 */
+const noCategory = ref(false);
+/** 통계의 체크카드 사용에서 왔을 때 (선택 상자 없이 칩으로 표시) */
+const instrumentId = ref<string | null>(null);
+
+// 통계에서 누르면 #/history/<월>/<category|account|instrument>/<id>
+watch(
+  route,
+  ([page, m, kind, id]) => {
+    if (page !== 'history' || !m || !/^\d{4}-\d{2}$/.test(m)) return;
+    month.value = m;
+    accountId.value = kind === 'account' ? id! : null;
+    categoryId.value = kind === 'category' && id !== 'none' ? id! : null;
+    noCategory.value = kind === 'category' && id === 'none';
+    instrumentId.value = kind === 'instrument' ? id! : null;
+  },
+  { immediate: true },
+);
+watch(categoryId, (v) => v && (noCategory.value = false));
 
 const items = computed(() =>
   transactions.value.filter(
     (t) =>
       t.date.startsWith(month.value) &&
       (!accountId.value || t.accountId === accountId.value || t.toAccountId === accountId.value) &&
-      (!categoryId.value || t.categoryId === categoryId.value),
+      (!categoryId.value || t.categoryId === categoryId.value) &&
+      (!noCategory.value || (t.type === 'expense' && !t.categoryId)) &&
+      (!instrumentId.value || t.instrumentId === instrumentId.value),
   ),
 );
 const total = (type: 'expense' | 'income') => items.value.filter((t) => t.type === type).reduce((s, t) => s + t.amount, 0);
@@ -40,6 +62,11 @@ const label = computed(() => `${Number(month.value.slice(0, 4))}년 ${Number(mon
     </select>
   </div>
 
+  <div v-if="instrumentId || noCategory" class="chips">
+    <van-tag v-if="instrumentId" closeable size="medium" type="primary" @close="instrumentId = null">{{ instrumentById(instrumentId)?.name }}</van-tag>
+    <van-tag v-if="noCategory" closeable size="medium" type="primary" @close="noCategory = false">카테고리 없음</van-tag>
+  </div>
+
   <div class="totals">
     <span>지출 {{ formatWon(total('expense')) }}</span>
     <span>수입 {{ formatWon(total('income')) }}</span>
@@ -51,6 +78,7 @@ const label = computed(() => `${Number(month.value.slice(0, 4))}년 ${Number(mon
 <style scoped>
 .month { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 12px; }
 .month__label { font-weight: 600; min-width: 100px; text-align: center; }
+.chips { display: flex; gap: 8px; padding: 0 16px 8px; }
 .filters { display: flex; gap: 8px; padding: 0 16px 8px; }
 .filters select { flex: 1; padding: 6px; border: 1px solid #ddd; border-radius: 6px; background: #fff; font: inherit; }
 .totals { display: flex; justify-content: space-between; padding: 4px 20px 12px; color: var(--van-text-color-2); font-size: 14px; }
