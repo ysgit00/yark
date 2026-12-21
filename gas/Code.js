@@ -7,7 +7,7 @@
  *   save   → {table, rows}  id 기준 upsert. 행에 없는 칸은 기존 값을 유지
  *   remove → {table, ids}
  *   refreshPrices → holdings의 종목 시세를 받아 prices에 저장 (매일 아침 트리거로도 실행)
- *   fundSymbols   → 펀드 기호 목록만 (펀드 기준가는 GitHub Actions가 받아 save로 넣는다)
+ *   fundSymbols   → 펀드 기호 목록만 (펀드 기준가는 fund-cron/의 Vercel 함수가 받아 save로 넣는다)
  *
  * 처음 한 번: 편집기에서 setup() 실행 → 스프레드시트·토큰·백업 트리거 생성
  */
@@ -211,7 +211,7 @@ function removeRows_(ss, table, ids) {
 
 // ---------- 시세 ----------
 // 종목 기호: KRX:069500 · NASDAQ:AAPL · NYSE:MO → GOOGLEFINANCE (여기서)
-//           FUND:<펀드 표준코드> → 금융투자협회 기준가. 구글 서버에서는 접속이 막혀 GitHub Actions가 받는다 (scripts/fund-prices.mjs)
+//           FUND:<펀드 표준코드> → 금융투자협회 기준가. 해외 IP는 막혀 서울 리전 Vercel 함수가 받는다 (fund-cron/)
 // prices 행: id = 기호(최신값), id = 기호@YYYY-MM(그 달 마지막 값 — 월말 순자산 계산용)
 
 const PRICE_SHEET = '_quotes'; // GOOGLEFINANCE 계산용. 밑줄로 시작해 load에 안 나온다

@@ -1,0 +1,7 @@
+{
+  "name": "yark-fund-cron",
+  "private": true,
+  "type": "module",
+  "description": "펀드 기준가를 매일 받아 yark 시트에 넣는 Vercel 함수 (서울 리전)",
+  "engines": { "node": ">=20" }
+}
