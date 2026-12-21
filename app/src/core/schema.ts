@@ -30,7 +30,7 @@ export interface TableDef {
 const opt = (pairs: [string, string][]) => pairs.map(([value, label]) => ({ value, label }));
 
 const ACCOUNT_TYPES = opt([
-  ['bank', '입출금'], ['deposit', '예금'], ['savings', '적금'], ['credit_card', '신용카드'], ['postpaid', '후불'], ['brokerage', '증권'], ['loan', '대출'],
+  ['bank', '입출금'], ['deposit', '예금'], ['savings', '적금'], ['credit_card', '신용카드'], ['postpaid', '후불'], ['brokerage', '증권'], ['loan', '대출'], ['other', '기타 자산'],
 ]);
 
 export const IMPORT_RULE_TYPES = opt([['expense', '지출'], ['income', '수입'], ['transfer', '이체'], ['ignore', '제외']]);

@@ -14,6 +14,7 @@ const groups = computed(() => [
   { title: '입출금', items: active.value.filter((a) => a.type === 'bank') },
   { title: '카드·후불', items: active.value.filter((a) => a.type === 'credit_card' || a.type === 'postpaid') },
   { title: '예적금·증권', items: active.value.filter((a) => ['deposit', 'savings', 'brokerage'].includes(a.type)) },
+  { title: '기타 자산', items: active.value.filter((a) => a.type === 'other') },
   { title: '대출', items: active.value.filter((a) => a.type === 'loan') },
 ].filter((g) => g.items.length));
 const netWorth = computed(() => active.value.reduce((sum, a) => sum + balance(a), 0));

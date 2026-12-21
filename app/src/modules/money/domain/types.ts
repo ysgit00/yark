@@ -1,6 +1,6 @@
 // 시트 행을 정규화한 도메인 타입. 날짜는 'YYYY-MM-DD', 월은 'YYYY-MM' 문자열, 금액은 원 단위 정수.
 
-export type AccountType = 'bank' | 'deposit' | 'savings' | 'credit_card' | 'postpaid' | 'brokerage' | 'loan';
+export type AccountType = 'bank' | 'deposit' | 'savings' | 'credit_card' | 'postpaid' | 'brokerage' | 'loan' | 'other';
 
 export interface Account {
   id: string;
