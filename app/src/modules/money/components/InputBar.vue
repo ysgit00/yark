@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // 화면 하단 고정 입력창: 채팅 입력(입력 → 파싱 → 확인 폼 → 저장 → 키워드 학습 제안) + 직접 입력(빈 폼)
 import { showConfirmDialog, showToast } from 'vant';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { save } from '../../../core/store';
 import { keywordCandidate, parse, type Draft } from '../domain/parser';
 import { suggestSettlement } from '../domain/settlement';
 import {
-  categoryById, commitTransaction, emptyDraft, lastUsed, parseContext, rememberUsed, settlementStatusList, type SplitRow,
+  accounts, categoryById, commitTransaction, emptyDraft, holdings, lastUsed, parseContext, rememberUsed, settlementStatusList, type SplitRow,
 } from '../useMoney';
 import TxForm from './TxForm.vue';
 
@@ -18,9 +18,34 @@ const title = ref('');
 let parsedCategoryId: string | null = null;
 let direct = false;
 
+// 입력 예시: 비어 있을 때 placeholder로 돌아가며 보여 준다. 계좌·종목은 실제 별칭으로
+const short = (a?: { name: string; aliases: string[] }) => (a ? (a.aliases[0] ?? a.name) : null);
+const examples = computed(() => {
+  const live = accounts.value.filter((a) => !a.archived);
+  const card = short(live.find((a) => a.type === 'credit_card'));
+  const [bankA, bankB] = live.filter((a) => a.type === 'bank').map(short);
+  const stock = holdings.value.find((h) => !h.archived && h.symbol && !h.symbol.startsWith('FUND:') && !h.symbol.startsWith('CASH:'));
+  // 종목 이름에서 숫자가 아닌 마지막 단어 (KODEX 200의 200은 금액으로 읽힌다)
+  const stockWord = stock?.name.split(/\s+/).filter((w) => w.length >= 2 && !/^\d+$/.test(w)).pop();
+  return [
+    '점심 12000',
+    card && `커피 4.5천 ${card}`,
+    '택시 15000 어제',
+    '월급 3000000',
+    bankA && bankB && `이체 100000 ${bankA} ${bankB}`,
+    card && `취소 12000 ${card}`,
+    '훠궈 98300 2명',
+    stockWord && `매수 ${stockWord} 1주 50000`,
+  ].filter((e): e is string => !!e);
+});
+const tick = ref(0);
+const placeholder = computed(() => examples.value[tick.value % examples.value.length] ?? '점심 12000');
+let timer = 0;
 onMounted(() => {
   if (new URLSearchParams(location.search).has('input')) input.value?.focus(); // 홈 화면 바로가기
+  timer = window.setInterval(() => !text.value && tick.value++, 3000);
 });
+onUnmounted(() => clearInterval(timer));
 
 /** 직접 입력: 마지막으로 쓴 계좌·결제수단으로 빈 폼 */
 function openDirect() {
@@ -72,7 +97,7 @@ async function offerKeyword(d: Draft) {
 
 <template>
   <form class="input-bar" @submit.prevent="submit">
-    <input ref="input" v-model="text" class="input-bar__field" placeholder="점심 12000" enterkeyhint="send" />
+    <input ref="input" v-model="text" class="input-bar__field" :placeholder="placeholder" enterkeyhint="send" />
     <van-button native-type="submit" type="primary" size="small" :disabled="!text.trim()">입력</van-button>
     <van-button size="small" @click="openDirect">직접</van-button>
   </form>
