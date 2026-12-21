@@ -12,7 +12,7 @@ import { formatDate, formatWon } from '../format';
 import HomeHero from '../components/HomeHero.vue';
 import TxList from '../components/TxList.vue';
 import {
-  accountById, accounts, cards, emptyDraft, holdings, openSettlements, saveTransaction, settlements, suggestions, today, transactions,
+  accountById, accounts, budget, cards, emptyDraft, holdings, openSettlements, saveTransaction, settlements, suggestions, today, transactions,
 } from '../useMoney';
 
 // 받을 돈: 정산 대기 중인 사람별 남은 금액
@@ -95,7 +95,20 @@ function skip(s: Suggestion) {
   <HomeHero />
 
   <van-cell-group inset title="이번 달 지출">
-    <van-cell :title="formatWon(spent)" value="통계 보기" is-link @click="go('stats')" />
+    <van-cell v-if="!budget" :title="formatWon(spent)" value="통계 보기" is-link @click="go('stats')" />
+    <van-cell v-else clickable class="budget" @click="go('stats')">
+      <template #title>
+        <div class="budget__bar"><div class="budget__fill" :class="{ over: budget.rate > 1 }" :style="{ width: `${Math.min(1, budget.rate) * 100}%` }" /></div>
+        <div class="budget__row"><span>{{ formatWon(budget.spent) }} / 예산 {{ formatWon(budget.total) }}</span><span>{{ Math.round(budget.rate * 100) }}%</span></div>
+        <div class="muted">
+          <template v-if="budget.remaining >= 0">남은 돈 {{ formatWon(budget.remaining) }} · 하루 {{ formatWon(budget.perDay) }}</template>
+          <template v-else>{{ formatWon(-budget.remaining) }} 넘었어요</template>
+        </div>
+        <div v-if="budget.warnings.length" class="budget__warn">
+          ⚠ {{ budget.warnings.map((w) => `${w.category.name} ${Math.round(w.rate * 100)}%`).join(' · ') }}
+        </div>
+      </template>
+    </van-cell>
   </van-cell-group>
 
   <van-cell-group v-if="visibleCards.length" inset title="카드 결제 예정">
@@ -142,5 +155,10 @@ function skip(s: Suggestion) {
 
 <style scoped>
 .muted { color: var(--van-text-color-3); font-size: 12px; }
+.budget__bar { height: 10px; background: #efe6ff; box-shadow: inset 0 0 0 2px var(--ink); overflow: hidden; }
+.budget__fill { height: 100%; background: repeating-linear-gradient(90deg, var(--mint) 0 6px, #a8f0e4 6px 8px); }
+.budget__fill.over { background: repeating-linear-gradient(90deg, var(--pink) 0 6px, #ff8cc0 6px 8px); }
+.budget__row { display: flex; justify-content: space-between; margin-top: 6px; font-weight: 700; }
+.budget__warn { margin-top: 4px; font-size: 12px; color: var(--pink-dark); }
 .section-title { padding: 16px 16px 8px; color: var(--van-text-color-2); font-size: 12px; font-weight: 700; }
 </style>

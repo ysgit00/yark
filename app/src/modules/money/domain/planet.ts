@@ -1,6 +1,7 @@
 // 홈 행성의 상태: 모양 = 순자산 단계, 고리 = 다음 단계까지 진행, 표면색 = 예산 대비 지출 속도
+import { budgetPace } from './budget';
 import { balances } from './balance';
-import { addDays, lastDay, monthOf } from './dates';
+import { addDays, monthOf } from './dates';
 import type { Account, Category, Transaction } from './types';
 
 export const STAGES = [
@@ -43,19 +44,6 @@ export function netWorthAt(accounts: Account[], transactions: Transaction[], asO
   return accounts.filter((a) => !a.archived).reduce((sum, a) => sum + (map.get(a.id) ?? 0) + (held?.get(a.id) ?? 0), 0);
 }
 
-/** 예산 있는 카테고리의 이번 달 지출 ÷ (예산 합 × 지난 날짜 비율) */
-export function budgetPace(categories: Category[], transactions: Transaction[], today: string): number | null {
-  const budgeted = new Map(categories.filter((c) => c.kind === 'expense' && !c.archived && (c.monthlyBudget ?? 0) > 0).map((c) => [c.id, c.monthlyBudget!]));
-  if (!budgeted.size) return null;
-  const month = monthOf(today);
-  const spent = transactions
-    .filter((t) => t.type === 'expense' && monthOf(t.date) === month && t.date <= today && t.categoryId && budgeted.has(t.categoryId))
-    .reduce((sum, t) => sum + t.amount, 0);
-  const total = [...budgeted.values()].reduce((a, b) => a + b, 0);
-  if (spent > total) return Infinity;
-  return spent / (total * (Number(today.slice(8, 10)) / lastDay(month)));
-}
-
 export function surfaceOf(pace: number | null): Surface {
   if (pace === null) return 'normal';
   if (pace < 0.9) return 'clear';
@@ -64,7 +52,9 @@ export function surfaceOf(pace: number | null): Surface {
   return 'hot';
 }
 
-export function planetState(accounts: Account[], categories: Category[], transactions: Transaction[], today: string, holdingsAt?: HoldingsAt): PlanetState {
+export function planetState(
+  accounts: Account[], categories: Category[], transactions: Transaction[], today: string, holdingsAt?: HoldingsAt, totalBudget: number | null = null,
+): PlanetState {
   const netWorth = netWorthAt(accounts, transactions, today, holdingsAt);
   const now = stageOf(netWorth);
   // 오를 때는 바로, 내릴 때는 월말 기준: 지난달 말 단계 아래로는 내려가지 않는다
@@ -74,7 +64,7 @@ export function planetState(accounts: Account[], categories: Category[], transac
   const floor = STAGES[stage]!.min;
   const progress = !next ? 1 : floor === -Infinity ? 0 : Math.min(1, Math.max(0, (netWorth - floor) / (next.min - floor)));
   const remaining = next ? Math.max(0, next.min - netWorth) : null;
-  const pace = budgetPace(categories, transactions, today);
+  const pace = budgetPace(transactions, categories, totalBudget, today);
   const cameIn = transactions.some((t) => t.date === today && ((t.type === 'income' && t.amount > 0) || (t.type === 'expense' && t.amount < 0 && t.settlementId)));
   const rose = now > stageOf(netWorthAt(accounts, transactions, addDays(today, -1), holdingsAt));
   return { stage, netWorth, progress, remaining, surface: surfaceOf(pace), pace, shower: cameIn || rose };

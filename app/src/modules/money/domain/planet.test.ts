@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { accounts, categories, tx } from './fixtures';
-import { budgetPace, planetState, skyOf, stageOf, surfaceOf } from './planet';
+import { budgetPace } from './budget';
+import { planetState, skyOf, stageOf, surfaceOf } from './planet';
 
 const opening = (amount: number, date = '2027-01-01') => tx({ type: 'opening', amount, accountId: 'bankA', date, categoryId: null });
 
@@ -34,14 +35,13 @@ describe('행성', () => {
     expect(planetState(accounts, categories, paid, '2027-01-21').shower).toBe(false);
   });
 
-  it('예산 대비 속도: 예산 없으면 평소, 넘으면 빨강', () => {
-    expect(budgetPace(categories, [], '2027-01-10')).toBeNull();
-    const budgeted = categories.map((c) => (c.id === 'food' ? { ...c, monthlyBudget: 310_000 } : c));
+  it('총예산 대비 속도: 예산 없으면 평소, 넘으면 빨강', () => {
+    expect(budgetPace([], categories, null, '2027-01-10')).toBeNull();
     const spend = (amount: number) => [tx({ type: 'expense', amount, accountId: 'bankA', date: '2027-01-05', categoryId: 'food' })];
     // 1/10 = 31일 중 10일 → 기준선 100,000원
-    expect(budgetPace(budgeted, spend(50_000), '2027-01-10')).toBeCloseTo(0.5);
-    expect(surfaceOf(budgetPace(budgeted, spend(120_000), '2027-01-10'))).toBe('warm');
-    expect(surfaceOf(budgetPace(budgeted, spend(400_000), '2027-01-10'))).toBe('hot');
+    expect(budgetPace(spend(50_000), categories, 310_000, '2027-01-10')).toBeCloseTo(0.5);
+    expect(surfaceOf(budgetPace(spend(120_000), categories, 310_000, '2027-01-10'))).toBe('warm');
+    expect(surfaceOf(budgetPace(spend(400_000), categories, 310_000, '2027-01-10'))).toBe('hot');
     expect(surfaceOf(null)).toBe('normal');
   });
 

@@ -1,11 +1,14 @@
 <script setup lang="ts">
 // 통계: 월 요약, 카테고리별 지출, 카드별 사용, 월별 추이. 계산은 domain/stats.ts
+import { showConfirmDialog, showToast } from 'vant';
 import { computed, ref, watch } from 'vue';
+import { save } from '../../../core/store';
+import { suggestBudgets, variableSpent } from '../domain/budget';
 import { go, route } from '../../../core/router';
 import { addMonths } from '../domain/dates';
 import { cardUsage, categoryBreakdown, monthlyTrend, monthSummary } from '../domain/stats';
 import { formatWon } from '../format';
-import { accounts, categoryById, instruments, settings, today, transactions } from '../useMoney';
+import { accounts, categories, categoryById, instruments, settings, today, totalBudget, transactions } from '../useMoney';
 import CatIcon from '../../../core/pixel/CatIcon.vue';
 import PixelIcon from '../../../core/pixel/PixelIcon.vue';
 
@@ -34,6 +37,33 @@ function delta(now: number, before: number) {
   return { text: `${d > 0 ? '▲' : '▼'} ${formatWon(Math.abs(d))}`, up: d > 0 };
 }
 const height = (v: number) => `${Math.max(0, (v / trendMax.value) * 100)}%`;
+
+// ── 예산: 월 총예산(고정비 제외)과 카테고리 예산. 금액은 설정에서도 고칠 수 있다 ──
+const variable = computed(() => variableSpent(transactions.value, categories.value, month.value));
+const pctOf = (spent: number, limit: number) => `${Math.round((spent / limit) * 100)}%`;
+const budgetOf = (id: string | null) => categoryById(id)?.monthlyBudget ?? null;
+const editingTotal = ref(false);
+const totalInput = ref('');
+function openTotal() {
+  totalInput.value = totalBudget.value ? String(totalBudget.value) : '';
+  editingTotal.value = true;
+}
+async function saveTotal() {
+  editingTotal.value = false;
+  await save('settings', [{ id: 'monthlyBudget', value: String(Math.max(0, Math.round(Number(totalInput.value) || 0))) }]);
+}
+async function fillFromLastMonth() {
+  const s = suggestBudgets(transactions.value, categories.value, today.value);
+  if (!s.total) return showToast('지난달 지출이 없어요');
+  const ok = await showConfirmDialog({
+    message: `지난달 지출로 총예산 ${formatWon(s.total)}과 카테고리 ${s.byCategory.size}개 예산을 채울까요? (만 원 단위 올림, 고정비 제외)`,
+  }).then(() => true, () => false);
+  if (!ok) return;
+  await save('settings', [{ id: 'monthlyBudget', value: String(s.total) }]);
+  const rows = categories.value.filter((c) => s.byCategory.has(c.id)).map((c) => ({ ...c, monthlyBudget: s.byCategory.get(c.id)! }));
+  if (rows.length) await save('categories', rows);
+  showToast('예산을 채웠어요');
+}
 </script>
 
 <template>
@@ -67,6 +97,16 @@ const height = (v: number) => `${Math.max(0, (v / trendMax.value) * 100)}%`;
     </div>
   </section>
 
+  <van-cell-group inset title="예산">
+    <van-cell title="월 총예산" :label="totalBudget ? `고정비 뺀 지출 ${formatWon(variable)} · ${pctOf(variable, totalBudget)}` : '고정비를 뺀 한 달 지출 한도'" is-link @click="openTotal">
+      <template #value>{{ totalBudget ? formatWon(totalBudget) : '없음' }}</template>
+    </van-cell>
+    <van-cell title="지난달 지출로 채우기" label="총예산과 카테고리 예산을 한 번에" is-link @click="fillFromLastMonth" />
+  </van-cell-group>
+  <van-dialog :show="editingTotal" title="월 총예산" show-cancel-button @confirm="saveTotal" @cancel="editingTotal = false">
+    <van-field v-model="totalInput" type="digit" label="금액" placeholder="0이면 예산 끔" />
+  </van-dialog>
+
   <van-cell-group inset title="카테고리별 지출">
     <van-cell v-if="!categoryRows.length" title="지출이 없어요" />
     <van-cell
@@ -79,6 +119,9 @@ const height = (v: number) => `${Math.max(0, (v / trendMax.value) * 100)}%`;
           <span class="muted">{{ r.share ? `${Math.round(r.share * 100)}%` : '' }}</span>
         </div>
         <div class="bar"><div class="bar__fill" :style="{ width: `${r.share * 100}%` }" /></div>
+        <div v-if="budgetOf(r.categoryId)" class="muted" :class="{ minus: r.amount > budgetOf(r.categoryId)! }">
+          예산 {{ formatWon(budgetOf(r.categoryId)!) }} 중 {{ pctOf(r.amount, budgetOf(r.categoryId)!) }}
+        </div>
       </template>
       <template #value>
         <div>{{ formatWon(r.amount) }}</div>

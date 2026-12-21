@@ -47,6 +47,8 @@ export interface Category {
   icon: string;
   keywords: string[];
   monthlyBudget: number | null;
+  /** 고정비(통신·주거 등): 총예산에서 뺀다 */
+  fixed?: boolean;
   sortOrder: number;
   archived: boolean;
 }

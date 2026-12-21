@@ -9,6 +9,7 @@ import { nameFromDesc, settlementStatuses } from './domain/settlement';
 import { cardPaymentSuggestions, recurringSuggestions, valuationSuggestions } from './domain/suggestions';
 import { applyTrades, holdingsByAccount, staleHoldings, type Holding, type Price } from './domain/holdings';
 import { planetState } from './domain/planet';
+import { budgetStatus } from './domain/budget';
 import { availableCash, cardStatuses } from './domain/summary';
 import { isCard, isDebt, type Account, type CardCycle, type Category, type Instrument, type Recurring, type Settlement, type Transaction } from './domain/types';
 
@@ -51,7 +52,10 @@ export const staleList = computed(() => staleHoldings(holdings.value, priceMap.v
 export const cards = computed(() => cardStatuses(accounts.value, cycles.value, transactions.value, today.value));
 export const cash = computed(() => availableCash(accounts.value, cards.value, transactions.value, today.value));
 
-export const planet = computed(() => planetState(accounts.value, categories.value, transactions.value, today.value, holdingsAt));
+/** 월 총예산 (설정 monthlyBudget). 없으면 null */
+export const totalBudget = computed(() => Number(settings.value.monthlyBudget) || null);
+export const budget = computed(() => budgetStatus(transactions.value, categories.value, totalBudget.value, today.value));
+export const planet = computed(() => planetState(accounts.value, categories.value, transactions.value, today.value, holdingsAt, totalBudget.value));
 export const suggestions = computed(() => [
   ...cardPaymentSuggestions(cards.value, today.value),
   ...recurringSuggestions(recurringRules.value, transactions.value, today.value, settings.value.startDate ?? '0000-00-00'),
