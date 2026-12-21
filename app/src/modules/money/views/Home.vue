@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { showConfirmDialog } from 'vant';
+import { closeOnBack, confirmDialog } from '../../../core/backLayer';
+
 import { computed, ref } from 'vue';
 import { save, store, retryPending } from '../../../core/store';
 import { go } from '../../../core/router';
@@ -20,8 +21,13 @@ import {
 const owed = computed(() => openSettlements.value.reduce((sum, s) => sum + s.remaining, 0));
 const owedLabel = (s: SettlementStatus) =>
   `${settlementLabel(s.settlement, settlements.value)} · ${s.original?.memo ?? ''}`;
+/** 받음: 남은 금액·정산 연결이 채워진 수입 입력 창 (금액·계좌는 실제 받은 대로 고쳐서 저장) */
+function receiveSettlement(s: SettlementStatus) {
+  const name = settlementLabel(s.settlement, settlements.value);
+  openNew(emptyDraft({ type: 'income', amount: s.remaining, categoryId: null, memo: owedLabel(s), settlementId: s.settlement.id }), `${name}에게 받은 돈`);
+}
 async function closeSettlement(s: SettlementStatus) {
-  const ok = await showConfirmDialog({ message: `${formatWon(s.remaining)}을(를) 안 받고 정산을 끝낼까요?` }).then(() => true, () => false);
+  const ok = await confirmDialog({ message: `${formatWon(s.remaining)}을(를) 안 받고 정산을 끝낼까요?` });
   if (ok) await save('settlements', [{ ...s.settlement, closed: true }]);
 }
 
@@ -94,6 +100,9 @@ function skip(s: Suggestion) {
   // 평가금액이 그대로면: 이번 달은 맞춘 것으로
   if (s.kind === 'valuation') return save('holdings', [{ ...holdings.value.find((h) => h.id === s.holding.id)!, valuedAt: today.value }]);
 }
+
+// 모바일 뒤로 가기 = 대화상자 닫기 (취소와 같음)
+closeOnBack(() => valuing.value !== null, () => (valuing.value = null));
 </script>
 
 <template>
@@ -154,7 +163,10 @@ function skip(s: Suggestion) {
     >
       <template #value>
         <div>{{ formatWon(s.remaining) }}</div>
-        <van-button size="mini" plain aria-label="안 받기" title="안 받기" @click.stop="closeSettlement(s)"><PixelIcon name="ban" :size="14" /></van-button>
+        <span class="owed-btns" @click.stop>
+          <van-button size="mini" plain aria-label="받음" title="받음" @click="receiveSettlement(s)"><PixelIcon name="check" :size="14" /></van-button>
+          <van-button size="mini" plain aria-label="안 받기" title="안 받기" @click="closeSettlement(s)"><PixelIcon name="ban" :size="14" /></van-button>
+        </span>
       </template>
     </van-cell>
   </van-cell-group>
@@ -177,6 +189,7 @@ function skip(s: Suggestion) {
 
 <style scoped>
 .muted { color: var(--van-text-color-3); font-size: 12px; }
+.owed-btns { display: inline-flex; gap: 4px; }
 .budget__bar { height: 10px; background: #efe6ff; box-shadow: inset 0 0 0 2px var(--ink); overflow: hidden; }
 .budget__fill { height: 100%; background: repeating-linear-gradient(90deg, var(--mint) 0 6px, #a8f0e4 6px 8px); }
 .budget__fill.over { background: repeating-linear-gradient(90deg, var(--pink) 0 6px, #ff8cc0 6px 8px); }

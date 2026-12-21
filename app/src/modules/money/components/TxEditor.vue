@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import { closeOnBack } from '../../../core/backLayer';
 import { editing, submitEditing } from '../editor';
 import TxForm from './TxForm.vue';
+
+// 모바일 뒤로 가기 = 입력 창 닫기
+closeOnBack(() => editing.value !== null, () => (editing.value = null));
 </script>
 
 <template>

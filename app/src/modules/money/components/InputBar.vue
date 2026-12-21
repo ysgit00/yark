@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { closeOnBack, confirmDialog } from '../../../core/backLayer';
 // 화면 하단 고정 입력창: 채팅 입력(입력 → 파싱 → 확인 폼 → 저장 → 키워드 학습 제안) + 직접 입력(빈 폼)
-import { showConfirmDialog, showToast } from 'vant';
+import { showToast } from 'vant';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { save } from '../../../core/store';
 import { keywordCandidate, parse, type Draft } from '../domain/parser';
@@ -88,11 +89,12 @@ async function offerKeyword(d: Draft) {
   const word = keywordCandidate(d.memo);
   const category = categoryById(d.categoryId);
   if (!word || !category || d.categoryId === parsedCategoryId || category.keywords.includes(word)) return;
-  const ok = await showConfirmDialog({ message: `'${word}'을(를) ${category.icon} ${category.name} 키워드로 추가할까요?` })
-    .then(() => true)
-    .catch(() => false);
+  const ok = await confirmDialog({ message: `'${word}'을(를) ${category.icon} ${category.name} 키워드로 추가할까요?` });
   if (ok) await save('categories', [{ ...category, keywords: [...category.keywords, word] }]);
 }
+
+// 모바일 뒤로 가기 = 창 닫기
+closeOnBack(() => draft.value !== null, () => (draft.value = null));
 </script>
 
 <template>

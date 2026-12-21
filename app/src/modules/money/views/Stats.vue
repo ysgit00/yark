@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { closeOnBack, confirmDialog } from '../../../core/backLayer';
 // 통계: 월 요약, 카테고리별 지출, 카드별 사용, 월별 추이. 계산은 domain/stats.ts
-import { showConfirmDialog, showToast } from 'vant';
+import { showToast } from 'vant';
 import { computed, ref, watch } from 'vue';
 import { save } from '../../../core/store';
 import { budgetFor, budgetKey, suggestBudgets, variableSpent, type MonthBudget } from '../domain/budget';
@@ -45,7 +46,8 @@ const mb = computed(() => budgetFor(settings.value, categories.value, month.valu
 const totalBudget = computed(() => mb.value.total);
 const budgetOf = (id: string | null) => (id ? mb.value.cats[id] ?? null : null);
 /** 정한 달이 아니면 어디서 이어 왔는지 */
-const budgetNote = computed(() => (mb.value.from === month.value ? `${label(month.value)}에 정함` : mb.value.from ? `${label(mb.value.from)} 예산을 이어 씀` : '기본 예산'));
+/** 이전 달 값을 이어 쓰는 중이면 그 달 (예: '11월 값') */
+const budgetNote = computed(() => (mb.value.from && mb.value.from !== month.value ? `${Number(mb.value.from.slice(5))}월 값` : undefined));
 const monthlyCats = computed(() => categories.value.filter((c) => c.kind === 'expense' && !c.archived && !c.fixed));
 async function saveBudget(next: Omit<MonthBudget, 'from'>) {
   const cats = Object.fromEntries(Object.entries(next.cats).filter(([, v]) => v > 0));
@@ -83,12 +85,16 @@ async function saveCats() {
 async function fillFromLastMonth() {
   const s = suggestBudgets(transactions.value, categories.value, `${month.value}-01`);
   if (!s.total) return showToast('지난달 지출이 없어요');
-  const ok = await showConfirmDialog({
+  const ok = await confirmDialog({
     message: `${label(addMonths(month.value, -1))} 지출로 ${label(month.value)} 총예산 ${formatWon(s.total)}과 카테고리 ${s.byCategory.size}개 예산을 채울까요? (만 원 단위 올림, 고정비 제외)`,
-  }).then(() => true, () => false);
+  });
   if (!ok) return;
   await saveBudget({ total: s.total, cats: { ...mb.value.cats, ...Object.fromEntries(s.byCategory) } });
 }
+
+// 모바일 뒤로 가기 = 대화상자 닫기 (취소와 같음)
+closeOnBack(() => editingTotal.value, () => (editingTotal.value = false));
+closeOnBack(() => editingCats.value, () => (editingCats.value = false));
 </script>
 
 <template>
@@ -123,17 +129,17 @@ async function fillFromLastMonth() {
   </section>
 
   <van-cell-group inset title="예산">
-    <van-cell title="월 총예산" :label="totalBudget ? `고정비 뺀 지출 ${formatWon(variable)} · ${pctOf(variable, totalBudget)}` : '고정비를 뺀 한 달 지출 한도'" is-link @click="openTotal">
+    <van-cell title="월 총예산" :label="totalBudget ? `${formatWon(variable)} · ${pctOf(variable, totalBudget)}` : undefined" is-link @click="openTotal">
       <template #value>{{ totalBudget ? formatWon(totalBudget) : '없음' }}</template>
     </van-cell>
     <van-cell title="카테고리 예산" :label="budgetNote" is-link @click="openCats">
       <template #value>{{ Object.keys(mb.cats).length ? `${Object.keys(mb.cats).length}개` : '없음' }}</template>
     </van-cell>
-    <van-cell title="지난달 지출로 채우기" label="총예산과 카테고리 예산을 한 번에" is-link @click="fillFromLastMonth" />
+    <van-cell title="지난달 지출로 채우기" is-link @click="fillFromLastMonth" />
   </van-cell-group>
   <van-dialog :show="editingTotal" :title="`${label(month)} 총예산`" show-cancel-button @confirm="saveTotal" @cancel="editingTotal = false">
     <van-field v-model="totalInput" type="digit" label="금액" placeholder="0이면 예산 끔" />
-    <div class="dialog-note">{{ label(month) }}부터 적용돼요. 다음 달들도 따로 정하기 전까지 이 값을 써요.</div>
+    <div class="dialog-note">{{ label(month) }}부터 적용</div>
   </van-dialog>
   <van-dialog :show="editingCats" :title="`${label(month)} 카테고리 예산`" show-cancel-button @confirm="saveCats" @cancel="editingCats = false">
     <div class="cat-budgets">
@@ -143,7 +149,7 @@ async function fillFromLastMonth() {
       카테고리 합 {{ formatWon(catSum) }}<template v-if="totalBudget"> / 총예산 {{ formatWon(totalBudget) }}</template>
       <div v-if="totalBudget && catSum > totalBudget" class="dialog-sum__warn">총예산보다 {{ formatWon(catSum - totalBudget) }} 많아요</div>
     </div>
-    <div class="dialog-note">{{ label(month) }}부터 적용돼요. 비우면 그 카테고리 예산 없음.</div>
+    <div class="dialog-note">{{ label(month) }}부터 적용</div>
   </van-dialog>
 
   <van-cell-group inset title="카테고리별 지출">

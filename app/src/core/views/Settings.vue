@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { confirmDialog } from '../backLayer';
 // 스키마 기반 범용 설정 화면: #/settings → 테이블 목록, #/settings/<table> → 행 목록, #/settings/<table>/<id|new> → 편집
-import { showConfirmDialog, showToast } from 'vant';
+import { showToast } from 'vant';
 import { computed, reactive, watch } from 'vue';
 import { getConnection } from '../api';
 import { back, go, route } from '../router';
@@ -97,7 +98,7 @@ async function del() {
   const row = current.value;
   if (!d || !row) return;
   if (referenced(d.name, row.id)) return showToast('사용 중이라 삭제할 수 없어요. 보관을 켜 주세요');
-  const ok = await showConfirmDialog({ message: '삭제할까요?' }).then(() => true, () => false);
+  const ok = await confirmDialog({ message: '삭제할까요?' });
   if (!ok) return;
   await remove(d.name, [row.id]);
   back();

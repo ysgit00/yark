@@ -94,8 +94,8 @@ export const TABLES: Record<string, TableDef> = {
       { key: 'name', label: '이름', type: 'text' },
       { key: 'icon', label: '아이콘', type: 'icon', default: '❓' },
       { key: 'keywords', label: '키워드', type: 'list', default: [] },
-      { key: 'monthlyBudget', label: '기본 월예산 (월별 예산을 정하기 전)', type: 'number' },
-      { key: 'fixed', label: '고정비 (총예산에서 뺌)', type: 'boolean', default: false },
+      { key: 'monthlyBudget', label: '기본 월예산', type: 'number' },
+      { key: 'fixed', label: '고정비', type: 'boolean', default: false },
       ...sortAndArchive,
     ],
   },
@@ -106,7 +106,7 @@ export const TABLES: Record<string, TableDef> = {
     title: (r) => `${r.name} · 매월 ${r.dayOfMonth === 'end' ? '말일' : r.dayOfMonth + '일'}`,
     fields: [
       { key: 'name', label: '이름', type: 'text' },
-      { key: 'amount', label: '금액(비우면 매번 입력)', type: 'number' },
+      { key: 'amount', label: '금액 (비우면 매번)', type: 'number' },
       { key: 'dayOfMonth', label: '날짜', type: 'day', default: 1 },
       { key: 'accountId', label: '계좌', type: 'ref', ref: 'accounts' },
       { key: 'instrumentId', label: '결제수단', type: 'ref', ref: 'instruments' },
@@ -130,7 +130,7 @@ export const TABLES: Record<string, TableDef> = {
       { key: 'type', label: '처리', type: 'enum', options: IMPORT_RULE_TYPES, default: 'expense' },
       { key: 'accountId', label: '상대 계좌(이체)', type: 'ref', ref: 'accounts' },
       { key: 'categoryId', label: '카테고리', type: 'ref', ref: 'categories' },
-      { key: 'sortOrder', label: '우선순위(작을수록 먼저)', type: 'number', default: 0 },
+      { key: 'sortOrder', label: '우선순위', type: 'number', default: 0 },
     ],
   },
   settings: {
@@ -217,7 +217,7 @@ export const SETTING_LABELS: Record<string, string> = {
   startDate: '기록 시작일',
   defaultAccountId: '채팅 기본 계좌',
   defaultExpenseCategoryId: '기본 지출 카테고리',
-  monthlyBudget: '기본 월 총예산 (월별 예산을 정하기 전)',
+  monthlyBudget: '기본 월 총예산',
 };
 
 /** 시트에서 온 값을 스키마 타입으로. 스키마에 없는 칸은 그대로 둔다 */

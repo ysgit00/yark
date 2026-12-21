@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { closeOnBack } from '../../../core/backLayer';
 // 내역 가져오기: 은행·카드 앱에서 복사한 표를 붙여 넣으면 분류해서 보여주고, 고른 행만 저장한다.
 import { showToast } from 'vant';
 import { computed, reactive, ref, shallowRef } from 'vue';
@@ -169,6 +170,12 @@ async function commit() {
   reset();
   go('history');
 }
+
+// 모바일 뒤로 가기 = 창 닫기
+closeOnBack(() => editingCandidate.value !== undefined, () => (editingKey.value = null));
+
+// 모바일 뒤로 가기 = 대화상자 닫기 (취소와 같음)
+closeOnBack(() => ruleOffer.value !== null, () => (ruleOffer.value = null));
 </script>
 
 <template>

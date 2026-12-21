@@ -230,8 +230,8 @@ async function submit() {
         <van-field v-model="newName" label="종목 이름" placeholder="예: TIGER 미국S&P500" />
         <van-field v-model="newSymbol" label="종목코드" placeholder="069500 · AAPL · 펀드 K55…" />
       </template>
-      <van-field v-model="qty" type="number" :label="isFund ? '좌수' : '수량'" :placeholder="isFund && form.type === 'buy' ? '비우면 기준가로 추정' : '주'" />
-      <van-field v-if="showUsd" v-model="usd" type="number" :label="form.type === 'buy' ? '쓴 달러' : '받은 달러'" placeholder="달러 예수금에서 (선택)" />
+      <van-field v-model="qty" type="number" :label="isFund ? '좌수' : '수량'" :placeholder="isFund && form.type === 'buy' ? '비우면 추정' : '주'" />
+      <van-field v-if="showUsd" v-model="usd" type="number" :label="form.type === 'buy' ? '쓴 달러' : '받은 달러'" placeholder="선택" />
     </van-cell-group>
 
     <div v-if="hasCategory" class="chips">
@@ -280,7 +280,7 @@ async function submit() {
       <van-field v-if="isCardAccount(form.accountId)" label="청구월 지정">
         <template #input><input v-model="form.billingMonth" type="month" class="native" /></template>
       </van-field>
-      <van-cell v-if="showSplit" title="정산 필요" label="나눠 내기로 한 결제">
+      <van-cell v-if="showSplit" title="정산 필요">
         <template #right-icon><van-switch v-model="splitOn" size="20" /></template>
       </van-cell>
     </van-cell-group>

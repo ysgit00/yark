@@ -1,5 +1,6 @@
 // 어느 화면에서든 거래 폼을 여는 공용 상태 (TxEditor.vue가 앱에 한 번 마운트됨)
-import { showConfirmDialog, showToast } from 'vant';
+import { confirmDialog } from '../../core/backLayer';
+import { showToast } from 'vant';
 import { shallowRef } from 'vue';
 import { remove } from '../../core/store';
 import type { Draft } from './domain/parser';
@@ -39,7 +40,7 @@ export async function submitEditing(draft: Draft, split?: SplitRow[] | null) {
 }
 
 export async function removeTx(tx: Transaction) {
-  const ok = await showConfirmDialog({ message: '이 거래를 삭제할까요?' }).then(() => true, () => false);
+  const ok = await confirmDialog({ message: '이 거래를 삭제할까요?' });
   if (!ok) return;
   await remove('transactions', [tx.id]);
   // 이 결제를 나눠 낼 사람들도 지운다 (이미 받은 돈 거래는 남는다)

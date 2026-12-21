@@ -75,7 +75,6 @@ watch(savedCount, () => {
       <div class="cash">
         <span class="cash__label">가용 현금</span>
         <span class="cash__value">{{ formatWon(cash) }}</span>
-        <span class="cash__label">입출금 잔액 − 이번·다음 달 카드값</span>
         <span v-if="budget" class="cash__day">오늘 쓸 돈 하루 {{ formatWon(budget.perDay) }}</span>
       </div>
     </div>

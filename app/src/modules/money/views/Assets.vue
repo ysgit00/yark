@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { closeOnBack } from '../../../core/backLayer';
 import { showToast } from 'vant';
 import { api } from '../../../core/api';
 import { load } from '../../../core/store';
@@ -103,6 +104,9 @@ async function adjust() {
   await saveTransaction(emptyDraft({ type: 'adjust', accountId: a.id, amount: delta, categoryId: null, memo: '잔액 맞춤' }));
   showToast(`${formatWon(delta)} 맞췄어요`);
 }
+
+// 모바일 뒤로 가기 = 대화상자 닫기 (취소와 같음)
+closeOnBack(() => selected.value !== null, () => (selected.value = null));
 </script>
 
 <template>
