@@ -3,7 +3,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { skyOf, STAGES } from '../domain/planet';
 import { formatWon } from '../format';
-import { cash, planet, savedCount } from '../useMoney';
+import { budget, cash, planet, savedCount } from '../useMoney';
 import { drawPlanet, drawScene, PLANET_DOTS } from './pixel/art';
 import PixelArt from '../../../core/pixel/PixelArt.vue';
 
@@ -76,6 +76,7 @@ watch(savedCount, () => {
         <span class="cash__label">가용 현금</span>
         <span class="cash__value">{{ formatWon(cash) }}</span>
         <span class="cash__label">입출금 잔액 − 이번·다음 달 카드값</span>
+        <span v-if="budget" class="cash__day">오늘 쓸 돈 하루 {{ formatWon(budget.perDay) }}</span>
       </div>
     </div>
     <!-- 행성은 창 밖으로 조금 삐져나오도록 창(clip-path) 바깥에 둔다 -->
@@ -119,6 +120,7 @@ watch(savedCount, () => {
 .cash { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 3px; }
 .cash__label { font-size: 11px; color: var(--ink-2); }
 .cash__value { font-size: 24px; font-weight: 700; }
+.cash__day { margin-top: 3px; font-size: 13px; font-weight: 700; color: var(--income); }
 @media (prefers-reduced-motion: reduce) {
   .planet { animation: none; }
 }

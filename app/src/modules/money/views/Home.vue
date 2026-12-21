@@ -25,8 +25,11 @@ async function closeSettlement(s: SettlementStatus) {
 }
 
 const spent = computed(() => monthSummary(transactions.value, accounts.value, today.value.slice(0, 7)).expense);
-const recent = computed(() => transactions.value.slice(0, 8));
+const recent = computed(() => transactions.value.slice(0, 5));
 const visibleCards = computed(() => cards.value.filter((c) => c.dueThisMonth || c.dueNextMonth));
+const cardsThisMonth = computed(() => visibleCards.value.reduce((s, c) => s + c.dueThisMonth, 0));
+const cardsNextMonth = computed(() => visibleCards.value.reduce((s, c) => s + c.dueNextMonth, 0));
+const cardsOpen = ref(false);
 
 function label(s: Suggestion) {
   if (s.kind === 'card_payment') return `${accountById(s.cardAccountId)?.name} ${formatDate(s.date)} 대금`;
@@ -94,6 +97,16 @@ function skip(s: Suggestion) {
 
   <HomeHero />
 
+  <van-cell-group v-if="suggestions.length" inset title="할 일">
+    <van-cell v-for="s in suggestions" :key="s.key" :title="label(s)" :label="sub(s)" center>
+      <template #value>
+        <van-button v-if="s.kind === 'recurring'" size="mini" plain @click="skip(s)">건너뛰기</van-button>
+        <van-button v-if="s.kind === 'valuation'" size="mini" plain @click="skip(s)">그대로</van-button>
+        <van-button size="mini" type="primary" @click="accept(s)">{{ s.kind === 'valuation' ? '입력' : '등록' }}</van-button>
+      </template>
+    </van-cell>
+  </van-cell-group>
+
   <van-cell-group inset title="이번 달 지출">
     <van-cell v-if="!budget" :title="formatWon(spent)" value="통계 보기" is-link @click="go('stats')" />
     <van-cell v-else clickable class="budget" @click="go('stats')">
@@ -111,13 +124,16 @@ function skip(s: Suggestion) {
     </van-cell>
   </van-cell-group>
 
-  <van-cell-group v-if="visibleCards.length" inset title="카드 결제 예정">
-    <van-cell v-for="c in visibleCards" :key="c.account.id" :title="c.account.name">
-      <template #value>
-        <div>이번 달 {{ formatWon(c.dueThisMonth) }}</div>
-        <div class="muted">다음 달 {{ formatWon(c.dueNextMonth) }}</div>
-      </template>
+  <van-cell-group v-if="visibleCards.length" inset title="카드값">
+    <van-cell clickable :label="cardsOpen ? undefined : visibleCards.map((c) => c.account.name).join(' · ')" @click="cardsOpen = !cardsOpen">
+      <template #title>이번 달 {{ formatWon(cardsThisMonth) }}</template>
+      <template #value>다음 달 {{ formatWon(cardsNextMonth) }}</template>
     </van-cell>
+    <template v-if="cardsOpen">
+      <van-cell v-for="c in visibleCards" :key="c.account.id" :title="c.account.name" class="card-row">
+        <template #value>{{ formatWon(c.dueThisMonth) }} · {{ formatWon(c.dueNextMonth) }}</template>
+      </van-cell>
+    </template>
   </van-cell-group>
 
   <van-cell-group v-if="openSettlements.length" inset :title="`받을 돈 ${openSettlements.length}명 · ${formatWon(owed)}`">
@@ -132,15 +148,9 @@ function skip(s: Suggestion) {
     </van-cell>
   </van-cell-group>
 
-  <van-cell-group v-if="suggestions.length" inset title="할 일">
-    <van-cell v-for="s in suggestions" :key="s.key" :title="label(s)" :label="sub(s)" center>
-      <template #value>
-        <van-button v-if="s.kind === 'recurring'" size="mini" plain @click="skip(s)">건너뛰기</van-button>
-        <van-button v-if="s.kind === 'valuation'" size="mini" plain @click="skip(s)">그대로</van-button>
-        <van-button size="mini" type="primary" @click="accept(s)">{{ s.kind === 'valuation' ? '입력' : '등록' }}</van-button>
-      </template>
-    </van-cell>
-  </van-cell-group>
+
+
+
 
   <van-dialog
     :show="valuing !== null" :title="valuing ? label(valuing) : ''" show-cancel-button confirm-button-text="맞추기"
@@ -151,6 +161,7 @@ function skip(s: Suggestion) {
 
   <div class="section-title">최근 내역</div>
   <TxList :items="recent" swipe @edit="openEdit" @refund="openRefund" @remove="removeTx" />
+  <div v-if="transactions.length > recent.length" class="more"><van-button size="small" plain @click="go('history')">내역 더 보기</van-button></div>
 </template>
 
 <style scoped>
@@ -160,5 +171,7 @@ function skip(s: Suggestion) {
 .budget__fill.over { background: repeating-linear-gradient(90deg, var(--pink) 0 6px, #ff8cc0 6px 8px); }
 .budget__row { display: flex; justify-content: space-between; margin-top: 6px; font-weight: 700; }
 .budget__warn { margin-top: 4px; font-size: 12px; color: var(--pink-dark); }
+.more { padding: 12px 16px 4px; text-align: center; }
+.card-row { font-size: 12px; }
 .section-title { padding: 16px 16px 8px; color: var(--van-text-color-2); font-size: 12px; font-weight: 700; }
 </style>
