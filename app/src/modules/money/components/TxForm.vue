@@ -308,26 +308,26 @@ async function submit() {
 
 <style scoped>
 .tx-form { padding: 16px 0 24px; max-height: 85vh; overflow-y: auto; }
-.tx-form__title { font-weight: 600; font-size: 16px; padding: 0 16px 12px; }
+.tx-form__title { font-family: var(--title-font); font-size: 14px; padding: 0 16px 12px; }
 /* 입력칸: 안으로 눌림 */
 .tx-form :deep(.van-field__body) { padding: 4px 8px; background: #fbf8ff; box-shadow: inset 0 0 0 1px var(--line), inset 3px 3px 0 0 #e4daf8; }
 .types { display: flex; align-items: flex-end; gap: 4px; padding: 0 16px; margin-bottom: -2px; position: relative; z-index: 1; }
 .types__btn { flex: 1; margin-bottom: 2px; padding: 6px 0; border: 0; box-shadow: inset 0 0 0 2px var(--ink); background: #e9e4ff; font: inherit; font-size: 14px; color: var(--van-text-color-2); }
 /* 고른 탭: 아래 테두리 없이 칸과 이어지고, 위에 분홍 줄 */
-.types__btn.on { margin-bottom: 0; padding: 9px 0 10px; background: #fff; box-shadow: inset 2px 0 0 var(--ink), inset -2px 0 0 var(--ink), inset 0 2px 0 var(--ink), inset 0 5px 0 var(--pink); color: var(--ink); font-weight: 700; }
+.types__btn.on { margin-bottom: 0; padding: 9px 0 10px; background: #fff; box-shadow: inset 2px 0 0 var(--ink), inset -2px 0 0 var(--ink), inset 0 2px 0 var(--ink), inset 0 5px 0 var(--pink); color: var(--ink); }
 .panel { margin: 0 16px 12px; background: #fff; box-shadow: inset 0 0 0 2px var(--ink), 4px 4px 0 var(--shadow); }
 .sides { display: flex; margin: 0 12px; padding-top: 10px; }
 .sides__btn { box-shadow: inset 0 0 0 2px var(--ink); }
 .sides__btn + .sides__btn { margin-left: -2px; }
 .sides__btn { flex: 1; padding: 6px 0; border: 0; background: #fff; font: inherit; font-size: 13px; color: var(--van-text-color-2); }
-.sides__btn.on { background: var(--ink); color: #fff; font-weight: 700; }
+.sides__btn.on { background: var(--ink); color: #fff; }
 .amount { display: flex; align-items: baseline; gap: 6px; padding: 12px 14px; }
 .amount__label { color: var(--van-text-color-2); font-size: 13px; white-space: nowrap; }
 .amount__input { flex: 1; min-width: 0; border: 0; outline: none; text-align: right; font-size: 26px; font-weight: 700; background: transparent; }
 .amount__won { font-size: 16px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; }
 .chip { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border: 0; box-shadow: inset 0 0 0 2px var(--line); background: #fff; color: var(--ink); font: inherit; font-size: 13px; }
-.chip.on { box-shadow: inset 0 0 0 2px var(--ink); background: linear-gradient(180deg, #a8f0e4, var(--mint)); font-weight: 700; }
+.chip.on { box-shadow: inset 0 0 0 2px var(--ink); background: linear-gradient(180deg, #a8f0e4, var(--mint)); }
 .split { margin-top: 12px; }
 .trade { margin-bottom: 12px; }
 .split__row { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid #f2f2f2; font-size: 14px; }

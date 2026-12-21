@@ -5,6 +5,13 @@
   font-weight: 400;
   font-display: swap;
 }
+/* 제목용: 14px로 따로 그린 갈무리 (한글은 굵게 쓰지 않고 이 글꼴과 크기로 구분) */
+@font-face {
+  font-family: 'Galmuri14';
+  src: url('../assets/fonts/Galmuri14.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
 @font-face {
   font-family: 'Galmuri11';
   src: url('../assets/fonts/Galmuri11-Bold.woff2') format('woff2');
@@ -24,6 +31,7 @@
   --shadow: #ffb3d4;
 
   --van-base-font: 'Galmuri11', system-ui, sans-serif;
+  --title-font: 'Galmuri14', 'Galmuri11', system-ui, sans-serif;
   --van-primary-color: var(--pink-dark);
   --van-text-color: var(--ink);
   --van-text-color-2: var(--ink-2);
@@ -77,14 +85,13 @@ body {
 .van-cell-group--inset { padding: 2px; }
 .van-cell-group--inset .van-cell { background: transparent; }
 .van-cell::after { border-bottom: 2px dotted var(--line); transform: none; }
-.van-cell-group__title { font-weight: 700; }
+.van-cell-group__title { color: var(--ink); }
 
 /* 젤리 버튼 */
 .van-button { font-family: var(--van-base-font); }
 .van-button--primary {
   background: linear-gradient(180deg, #ff8cc0, var(--pink));
   box-shadow: inset 0 0 0 2px var(--ink), inset 0 -3px 0 #d9408a;
-  font-weight: 700;
 }
 .van-button--default,
 .van-button--plain {
@@ -98,12 +105,13 @@ body {
 
 .van-nav-bar { border-bottom: 2px solid var(--ink); }
 .van-nav-bar::after { display: none; }
-.van-nav-bar__title { font-weight: 700; letter-spacing: 1px; }
+.van-nav-bar__title { font-family: var(--title-font); font-size: 14px; font-weight: 400; }
 .van-tabbar { border-top: 2px solid var(--ink); }
 .van-tabbar::after,
 .van-hairline--top-bottom::after { display: none; }
 .van-popup--bottom { border-top: 2px solid var(--ink); }
 .van-dialog { box-shadow: inset 0 0 0 2px var(--ink), 4px 4px 0 #c9b8f5; clip-path: none; }
+.van-dialog__header { font-family: var(--title-font); font-size: 14px; font-weight: 400; }
 .van-toast { border-radius: 0; font-family: var(--van-base-font); }
 .van-field__control { font-family: var(--van-base-font); }
 

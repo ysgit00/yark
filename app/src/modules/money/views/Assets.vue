@@ -184,5 +184,5 @@ async function adjust() {
 .held__name { flex: 1; min-width: 0; }
 .held__value { text-align: right; white-space: nowrap; }
 .held__gain { margin-left: 4px; }
-.held__sum { font-weight: 700; border-bottom: 0; }
+.held__sum { border-bottom: 0; }
 </style>

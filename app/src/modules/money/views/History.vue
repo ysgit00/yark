@@ -96,7 +96,7 @@ const label = computed(() => `${Number(month.value.slice(0, 4))}년 ${Number(mon
 
 <style scoped>
 .month { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 12px; }
-.month__label { font-weight: 600; min-width: 100px; text-align: center; }
+.month__label { font-family: var(--title-font); font-size: 14px; min-width: 100px; text-align: center; }
 .chips { display: flex; gap: 8px; padding: 0 16px 8px; }
 .filters { display: flex; gap: 8px; padding: 0 16px 8px; }
 .filters select { flex: 1; min-width: 0; width: 0; text-overflow: ellipsis; padding: 6px; border: 0; box-shadow: inset 0 0 0 2px var(--ink); background: #fff; font: inherit; color: var(--ink); }

@@ -84,7 +84,7 @@ watch(savedCount, () => {
       <PixelArt :art="planetArt" :width="PLANET_W" :height="PLANET_H" />
     </button>
     <div v-if="bubble" class="bubble px-box" role="status">
-      <b>{{ lines[0] }}</b>
+      <span class="bubble__title">{{ lines[0] }}</span>
       <span v-for="l in lines.slice(1)" :key="l">{{ l }}</span>
     </div>
     <span v-if="flying" :key="flying" class="fly-star" aria-hidden="true" />
@@ -104,6 +104,7 @@ watch(savedCount, () => {
   animation: bob 2.4s steps(2) infinite alternate;
 }
 @keyframes bob { from { transform: translateY(2px); } to { transform: translateY(-2px); } }
+.bubble__title { display: block; font-family: var(--title-font); font-size: 14px; }
 .bubble {
   position: absolute; right: 12px; top: 142px; z-index: 2; padding: 6px 9px; display: flex; flex-direction: column;
   font-size: 11px; line-height: 1.5;
@@ -120,7 +121,7 @@ watch(savedCount, () => {
 .cash { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 3px; }
 .cash__label { font-size: 11px; color: var(--ink-2); }
 .cash__value { font-size: 24px; font-weight: 700; }
-.cash__day { margin-top: 3px; font-size: 13px; font-weight: 700; color: var(--income); }
+.cash__day { margin-top: 3px; font-size: 13px; color: var(--income); }
 @media (prefers-reduced-motion: reduce) {
   .planet { animation: none; }
 }

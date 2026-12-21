@@ -156,7 +156,7 @@ async function fillFromLastMonth() {
 
 <style scoped>
 .month { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 12px; }
-.month__label { font-weight: 600; min-width: 100px; text-align: center; }
+.month__label { font-family: var(--title-font); font-size: 14px; min-width: 100px; text-align: center; }
 .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 16px 4px; }
 .summary__item { cursor: pointer; background: #fff; box-shadow: inset 0 0 0 2px var(--ink); padding: 12px; }
 .summary__label { color: var(--van-text-color-2); font-size: 12px; }

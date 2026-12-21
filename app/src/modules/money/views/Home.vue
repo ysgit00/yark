@@ -180,9 +180,9 @@ function skip(s: Suggestion) {
 .budget__bar { height: 10px; background: #efe6ff; box-shadow: inset 0 0 0 2px var(--ink); overflow: hidden; }
 .budget__fill { height: 100%; background: repeating-linear-gradient(90deg, var(--mint) 0 6px, #a8f0e4 6px 8px); }
 .budget__fill.over { background: repeating-linear-gradient(90deg, var(--pink) 0 6px, #ff8cc0 6px 8px); }
-.budget__row { display: flex; justify-content: space-between; margin-top: 6px; font-weight: 700; }
+.budget__row { display: flex; justify-content: space-between; margin-top: 6px; }
 .budget__warn { margin-top: 4px; font-size: 12px; color: var(--pink-dark); }
 .more { padding: 12px 16px 4px; text-align: center; }
 .card-row { font-size: 12px; }
-.section-title { padding: 16px 16px 8px; color: var(--van-text-color-2); font-size: 12px; font-weight: 700; }
+.section-title { padding: 16px 16px 8px; color: var(--ink); font-size: 12px; }
 </style>
