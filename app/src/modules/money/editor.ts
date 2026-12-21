@@ -11,6 +11,8 @@ export interface Editing {
   id?: string;
   title: string;
   after?: () => unknown;
+  /** 열자마자 정산 칸으로 스크롤 */
+  focusSplit?: boolean;
 }
 
 export const editing = shallowRef<Editing | null>(null);
@@ -19,6 +21,8 @@ const toDraft = ({ id: _id, createdAt: _c, ...rest }: Transaction): Draft => res
 
 export const openNew = (draft: Draft, title = '거래 추가', after?: () => unknown) => (editing.value = { draft, title, after });
 export const openEdit = (tx: Transaction) => (editing.value = { draft: toDraft(tx), id: tx.id, title: '거래 수정' });
+/** 받을 돈에서: 원결제를 열고 정산 칸(사람별 이름·금액)으로 */
+export const openSettlementEdit = (tx: Transaction) => (editing.value = { draft: toDraft(tx), id: tx.id, title: '정산 수정', focusSplit: true });
 export const openRefund = (tx: Transaction) =>
   (editing.value = {
     draft: { ...toDraft(tx), amount: -tx.amount, date: today.value, originalId: tx.id, recurringId: null, importKey: null },

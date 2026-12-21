@@ -23,6 +23,8 @@ const props = withDefaults(
     split?: number;
     /** 가져오기에서는 정산 나누기를 숨긴다 (들어온 돈 연결은 된다) */
     allowSplit?: boolean;
+    /** 열자마자 정산 칸으로 스크롤 */
+    focusSplit?: boolean;
   }>(),
   { allowSplit: true },
 );
@@ -127,7 +129,11 @@ function evenly() {
 
 // 금액이 비어 있으면 열리자마자 숫자 키패드
 const amountInput = ref<HTMLInputElement>();
-onMounted(() => !amount.value && nextTick(() => amountInput.value?.focus()));
+const splitEl = ref<{ $el: HTMLElement }>();
+onMounted(() => {
+  if (!amount.value) nextTick(() => amountInput.value?.focus());
+  else if (props.focusSplit) nextTick(() => splitEl.value?.$el.scrollIntoView({ block: 'center' }));
+});
 
 /** 매수·매도 칸 → 거래 필드. 새 종목이면 holdings에 만든다. 못 채우면 null */
 async function tradeFields(): Promise<Pick<Draft, 'holdingId' | 'quantity' | 'usd' | 'fx'> | null> {
@@ -264,7 +270,7 @@ async function submit() {
       </van-cell>
     </van-cell-group>
 
-    <van-cell-group v-if="showSplit && splitOn" inset class="split">
+    <van-cell-group v-if="showSplit && splitOn" ref="splitEl" inset class="split">
       <van-cell title="인원 (나 포함)">
         <template #value><van-stepper v-model="people" min="2" max="20" integer /></template>
       </van-cell>

@@ -7,7 +7,7 @@ import { settlementLabel, type SettlementStatus } from '../domain/settlement';
 import { monthSummary } from '../domain/stats';
 import type { Suggestion } from '../domain/suggestions';
 import { CASH_USD } from '../domain/holdings';
-import { openEdit, openNew, openRefund, removeTx } from '../editor';
+import { openEdit, openNew, openRefund, openSettlementEdit, removeTx } from '../editor';
 import { formatDate, formatWon } from '../format';
 import HomeHero from '../components/HomeHero.vue';
 import TxList from '../components/TxList.vue';
@@ -138,12 +138,13 @@ function skip(s: Suggestion) {
 
   <van-cell-group v-if="openSettlements.length" inset :title="`받을 돈 ${openSettlements.length}명 · ${formatWon(owed)}`">
     <van-cell
-      v-for="s in openSettlements" :key="s.settlement.id" :title="owedLabel(s)" center
+      v-for="s in openSettlements" :key="s.settlement.id" :title="owedLabel(s)" center clickable
       :label="`${formatDate(s.original!.date)} 결제${s.received ? ` · ${formatWon(s.received)} 받음` : ''}`"
+      @click="openSettlementEdit(s.original!)"
     >
       <template #value>
         <div>{{ formatWon(s.remaining) }}</div>
-        <van-button size="mini" plain @click="closeSettlement(s)">끝내기</van-button>
+        <van-button size="mini" plain @click.stop="closeSettlement(s)">끝내기</van-button>
       </template>
     </van-cell>
   </van-cell-group>

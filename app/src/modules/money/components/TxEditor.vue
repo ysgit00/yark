@@ -11,6 +11,7 @@ import TxForm from './TxForm.vue';
       :draft="editing.draft"
       :title="editing.title"
       :tx-id="editing.id"
+      :focus-split="editing.focusSplit"
       @save="submitEditing"
       @cancel="editing = null"
     />
