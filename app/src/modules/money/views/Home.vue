@@ -30,6 +30,11 @@ const visibleCards = computed(() => cards.value.filter((c) => c.dueThisMonth || 
 const cardsThisMonth = computed(() => visibleCards.value.reduce((s, c) => s + c.dueThisMonth, 0));
 const cardsNextMonth = computed(() => visibleCards.value.reduce((s, c) => s + c.dueNextMonth, 0));
 const cardsOpen = ref(false);
+const owedOpen = ref(false);
+const owedSummary = computed(() => {
+  const [first, ...rest] = openSettlements.value;
+  return first ? `${owedLabel(first)}${rest.length ? ` 외 ${rest.length}명` : ''}` : '';
+});
 
 function label(s: Suggestion) {
   if (s.kind === 'card_payment') return `${accountById(s.cardAccountId)?.name} ${formatDate(s.date)} 대금`;
@@ -125,7 +130,7 @@ function skip(s: Suggestion) {
   </van-cell-group>
 
   <van-cell-group v-if="visibleCards.length" inset title="카드값">
-    <van-cell clickable :label="cardsOpen ? undefined : visibleCards.map((c) => c.account.name).join(' · ')" @click="cardsOpen = !cardsOpen">
+    <van-cell is-link :arrow-direction="cardsOpen ? 'up' : 'down'" :label="cardsOpen ? undefined : visibleCards.map((c) => c.account.name).join(' · ')" @click="cardsOpen = !cardsOpen">
       <template #title>이번 달 {{ formatWon(cardsThisMonth) }}</template>
       <template #value>다음 달 {{ formatWon(cardsNextMonth) }}</template>
     </van-cell>
@@ -136,9 +141,13 @@ function skip(s: Suggestion) {
     </template>
   </van-cell-group>
 
-  <van-cell-group v-if="openSettlements.length" inset :title="`받을 돈 ${openSettlements.length}명 · ${formatWon(owed)}`">
+  <van-cell-group v-if="openSettlements.length" inset title="받을 돈">
     <van-cell
-      v-for="s in openSettlements" :key="s.settlement.id" :title="owedLabel(s)" center clickable
+      :title="`${openSettlements.length}명 · ${formatWon(owed)}`" is-link :arrow-direction="owedOpen ? 'up' : 'down'"
+      :label="owedOpen ? undefined : owedSummary" @click="owedOpen = !owedOpen"
+    />
+    <van-cell
+      v-for="s in owedOpen ? openSettlements : []" :key="s.settlement.id" :title="owedLabel(s)" center clickable
       :label="`${formatDate(s.original!.date)} 결제${s.received ? ` · ${formatWon(s.received)} 받음` : ''}`"
       @click="openSettlementEdit(s.original!)"
     >

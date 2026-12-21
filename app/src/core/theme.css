@@ -124,6 +124,8 @@ body {
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 11' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h2v1h1v1h1v1h1v1h1v1h1v1h-1v1h-1v1h-1v1h-1v1h-1v1H0V9h1V8h1V7h1V6h1V5H3V4H2V3H1V2H0z'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 11' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h2v1h1v1h1v1h1v1h1v1h1v1h-1v1h-1v1h-1v1h-1v1h-1v1H0V9h1V8h1V7h1V6h1V5H3V4H2V3H1V2H0z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
+.van-cell__right-icon.van-icon-arrow-down::before { transform: rotate(90deg); }
+.van-cell__right-icon.van-icon-arrow-up::before { transform: rotate(-90deg); }
 
 /* Y2K 창 */
 .win {
