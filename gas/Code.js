@@ -7,6 +7,7 @@
  *   save   → {table, rows}  id 기준 upsert. 행에 없는 칸은 기존 값을 유지
  *   remove → {table, ids}
  *   refreshPrices → holdings의 종목 시세를 받아 prices에 저장 (매일 아침 트리거로도 실행)
+ *   fundSymbols   → 펀드 기호 목록만 (펀드 기준가는 GitHub Actions가 받아 save로 넣는다)
  *
  * 처음 한 번: 편집기에서 setup() 실행 → 스프레드시트·토큰·백업 트리거 생성
  */
@@ -40,6 +41,8 @@ function handle_(req) {
       return withLock_(() => ({ removed: removeRows_(ss, tableName_(req.table), req.ids) }));
     case 'refreshPrices':
       return refreshPrices_(ss);
+    case 'fundSymbols':
+      return { symbols: holdingSymbols_(ss).filter((s) => s.indexOf('FUND:') === 0) };
     default:
       throw new Error('unknown op: ' + req.op);
   }
@@ -207,28 +210,25 @@ function removeRows_(ss, table, ids) {
 }
 
 // ---------- 시세 ----------
-// 종목 기호: KRX:069500 · NASDAQ:AAPL · NYSE:MO → GOOGLEFINANCE, FUND:<펀드 표준코드> → 금융투자협회 공시 기준가
+// 종목 기호: KRX:069500 · NASDAQ:AAPL · NYSE:MO → GOOGLEFINANCE (여기서)
+//           FUND:<펀드 표준코드> → 금융투자협회 기준가. 구글 서버에서는 접속이 막혀 GitHub Actions가 받는다 (scripts/fund-prices.mjs)
 // prices 행: id = 기호(최신값), id = 기호@YYYY-MM(그 달 마지막 값 — 월말 순자산 계산용)
 
 const PRICE_SHEET = '_quotes'; // GOOGLEFINANCE 계산용. 밑줄로 시작해 load에 안 나온다
-const FUND_URL = 'https://dis.kofia.or.kr/proframeWeb/XMLSERVICES/';
 
-function refreshPrices_(ss) {
+function holdingSymbols_(ss) {
   const sheet = ss.getSheetByName('holdings');
   const holdings = sheet ? readRows_(sheet, TIME_ZONE).filter((h) => h.symbol && h.archived !== true) : [];
-  const symbols = Array.from(new Set(holdings.map((h) => String(h.symbol))));
+  return Array.from(new Set(holdings.map((h) => String(h.symbol))));
+}
+
+function refreshPrices_(ss) {
+  const symbols = holdingSymbols_(ss);
   const market = symbols.filter((s) => !/^(FUND|CASH):/.test(s));
   if (symbols.some((s) => /^(NASDAQ|NYSE|NYSEARCA|NYSEAMERICAN|CASH:USD)/.test(s))) market.push('CURRENCY:USDKRW');
 
   const errors = [];
   const quotes = googleFinance_(ss, market, errors);
-  symbols.filter((s) => s.indexOf('FUND:') === 0).forEach((s) => {
-    try {
-      quotes[s] = fundNav_(s.slice(5));
-    } catch (err) {
-      errors.push(s + ': ' + err.message);
-    }
-  });
 
   const now = new Date();
   const fetchedAt = now.toISOString();
@@ -268,28 +268,6 @@ function googleFinance_(ss, symbols, errors) {
     else errors.push(symbols[i] + ': ' + String(r[1] || '값 없음'));
   });
   return out;
-}
-
-/** 최근 10일 기준가 중 가장 최근 것. 기준가는 1000좌당 원 */
-function fundNav_(code) {
-  if (!/^[A-Z0-9]{12}$/.test(code)) throw new Error('잘못된 펀드 코드');
-  const fmt = (d) => Utilities.formatDate(d, TIME_ZONE, 'yyyyMMdd');
-  const to = new Date();
-  const from = new Date(to.getTime() - 10 * 86400000);
-  const xml = '<?xml version="1.0" encoding="utf-8"?><message><proframeHeader><pfmAppName>FS-DIS2</pfmAppName>' +
-    '<pfmSvcName>DISFundStdPrcStutSO</pfmSvcName><pfmFnName>select</pfmFnName></proframeHeader><systemHeader></systemHeader>' +
-    '<DISCondFuncDTO><tmpV30>' + fmt(from) + '</tmpV30><tmpV31>' + fmt(to) + '</tmpV31><tmpV10>0</tmpV10><tmpV12>' + code + '</tmpV12></DISCondFuncDTO></message>';
-  const res = UrlFetchApp.fetch(FUND_URL, {
-    method: 'post',
-    contentType: 'text/xml; charset=utf-8',
-    payload: xml,
-    headers: { Referer: 'https://dis.kofia.or.kr/' },
-    muteHttpExceptions: true,
-  });
-  if (res.getResponseCode() !== 200) throw new Error('HTTP ' + res.getResponseCode());
-  const m = /<tmpV1>(\d{8})<\/tmpV1>\s*<tmpV2>([\d.]+)<\/tmpV2>/.exec(res.getContentText());
-  if (!m) throw new Error('기준가 없음');
-  return { price: Number(m[2]), currency: 'KRW', date: m[1].slice(0, 4) + '-' + m[1].slice(4, 6) + '-' + m[1].slice(6) };
 }
 
 function dailyPrices() {
