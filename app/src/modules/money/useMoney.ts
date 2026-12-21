@@ -6,8 +6,8 @@ import { balances } from './domain/balance';
 import { todayKST } from './domain/dates';
 import type { ParseContext, Draft } from './domain/parser';
 import { nameFromDesc, settlementStatuses } from './domain/settlement';
-import { cardPaymentSuggestions, recurringSuggestions } from './domain/suggestions';
-import { holdingsByAccount, staleHoldings, type Holding, type Price } from './domain/holdings';
+import { cardPaymentSuggestions, recurringSuggestions, valuationSuggestions } from './domain/suggestions';
+import { applyTrades, holdingsByAccount, staleHoldings, type Holding, type Price } from './domain/holdings';
 import { planetState } from './domain/planet';
 import { availableCash, cardStatuses } from './domain/summary';
 import { isCard, isDebt, type Account, type CardCycle, type Category, type Instrument, type Recurring, type Settlement, type Transaction } from './domain/types';
@@ -40,7 +40,11 @@ export const instrumentById = (id: string | null) => instruments.value.find((i) 
 export const balanceMap = computed(() => balances(transactions.value, today.value));
 export const holdings = computed(() => byOrder(rows<Holding>('holdings')));
 export const priceMap = computed(() => new Map(rows<Price>('prices').map((p) => [p.id, p])));
-const holdingsAt = (asOf: string) => holdingsByAccount(holdings.value, priceMap.value, asOf, today.value);
+/** 매매를 반영한 오늘의 보유 종목 (종목·실현 손익) */
+export const positions = computed(() => applyTrades(holdings.value, transactions.value, today.value));
+export const heldNow = computed(() => positions.value.map((p) => p.holding));
+const holdingsAt = (asOf: string) =>
+  holdingsByAccount(asOf === today.value ? heldNow.value : applyTrades(holdings.value, transactions.value, asOf).map((p) => p.holding), priceMap.value, asOf, today.value);
 /** 계좌별 보유 종목 평가 (오늘) */
 export const holdingMap = computed(() => holdingsAt(today.value));
 export const staleList = computed(() => staleHoldings(holdings.value, priceMap.value, today.value));
@@ -51,6 +55,7 @@ export const planet = computed(() => planetState(accounts.value, categories.valu
 export const suggestions = computed(() => [
   ...cardPaymentSuggestions(cards.value, today.value),
   ...recurringSuggestions(recurringRules.value, transactions.value, today.value, settings.value.startDate ?? '0000-00-00'),
+  ...valuationSuggestions(heldNow.value, today.value),
 ]);
 
 export const parseContext = computed<ParseContext>(() => ({
@@ -60,6 +65,7 @@ export const parseContext = computed<ParseContext>(() => ({
   defaultAccountId: settings.value.defaultAccountId ?? accounts.value[0]?.id ?? '',
   defaultExpenseCategoryId: settings.value.defaultExpenseCategoryId ?? null,
   today: today.value,
+  holdings: holdings.value,
 }));
 
 export function emptyDraft(partial: Partial<Draft> = {}): Draft {

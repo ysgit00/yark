@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { accounts, categories, instruments } from './fixtures';
+import type { Holding } from './holdings';
 import { keywordCandidate, matchCategory, parse, parseAmount, parseDate, type ParseContext } from './parser';
 
 const ctx: ParseContext = {
@@ -107,4 +108,33 @@ describe('parse', () => {
     expect(keywordCandidate('마라탕 회식')).toBe('마라탕');
     expect(keywordCandidate(null)).toBeNull();
   });
+});
+
+describe('매수·매도', () => {
+  const hold = (id: string, accountId: string, name: string): Holding => ({
+    id, accountId, name, symbol: null, quantity: 0, costBasis: null, manualValue: null, since: '2027-01-01', sortOrder: 0, archived: false,
+  });
+  const tctx: ParseContext = {
+    ...ctx,
+    accounts: [...accounts, { ...accounts[0]!, id: 'isa', name: '증권 ISA', aliases: ['ISA'] }, { ...accounts[0]!, id: 'irp', name: '증권 IRP', aliases: ['IRP'] }],
+    holdings: [hold('spIsa', 'isa', 'TIGER 미국S&P500'), hold('spIrp', 'irp', 'TIGER 미국S&P500'), hold('nv', 'bankA', '엔비디아'), hold('fund', 'irp', '차세대Fun인덱스 C-Pe')],
+  };
+  const t = (input: string) => {
+    const r = parse(input, tctx);
+    if (!r.ok) throw new Error(r.error);
+    return r.draft;
+  };
+  it('종목 이름 일부 + 수량 + 금액', () => {
+    expect(t('매수 엔비디아 1주 150000')).toMatchObject({ type: 'buy', holdingId: 'nv', accountId: 'bankA', quantity: 1, amount: 150000, usd: null });
+  });
+  it('같은 종목이 여러 계좌면 계좌 토큰으로 고른다', () => {
+    expect(t('매수 S&P500 3주 45000').holdingId).toBeNull();
+    expect(t('매수 S&P500 3주 45000 ISA')).toMatchObject({ holdingId: 'spIsa', accountId: 'isa' });
+  });
+  it('펀드는 수량 없이 금액만, 달러는 $·달러', () => {
+    expect(t('매수 fun인덱스 300000')).toMatchObject({ holdingId: 'fund', quantity: null });
+    expect(t('매수 엔비디아 1주 0 $100').usd).toBe(100);
+    expect(t('매도 엔비디아 2주 250000 12.5달러')).toMatchObject({ type: 'sell', quantity: 2, usd: 12.5 });
+  });
+  it('매매가 아니면 3주는 메모', () => expect(t('정기권 3주 50000').memo).toBe('정기권 3주'));
 });

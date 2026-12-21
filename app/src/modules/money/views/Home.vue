@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { showConfirmDialog } from 'vant';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { save, store, retryPending } from '../../../core/store';
 import { go } from '../../../core/router';
 import { settlementLabel, type SettlementStatus } from '../domain/settlement';
 import { monthSummary } from '../domain/stats';
 import type { Suggestion } from '../domain/suggestions';
+import { CASH_USD } from '../domain/holdings';
 import { openEdit, openNew, openRefund, removeTx } from '../editor';
 import { formatDate, formatWon } from '../format';
 import HomeHero from '../components/HomeHero.vue';
 import TxList from '../components/TxList.vue';
 import {
-  accountById, accounts, cards, emptyDraft, openSettlements, saveTransaction, settlements, suggestions, today, transactions,
+  accountById, accounts, cards, emptyDraft, holdings, openSettlements, saveTransaction, settlements, suggestions, today, transactions,
 } from '../useMoney';
 
 // 받을 돈: 정산 대기 중인 사람별 남은 금액
@@ -29,10 +30,37 @@ const visibleCards = computed(() => cards.value.filter((c) => c.dueThisMonth || 
 
 function label(s: Suggestion) {
   if (s.kind === 'card_payment') return `${accountById(s.cardAccountId)?.name} ${formatDate(s.date)} 대금`;
+  if (s.kind === 'valuation') return `${accountById(s.holding.accountId)?.name} · ${s.holding.name} ${isUsd(s) ? '달러 예수금' : '평가금액'} 맞추기`;
   return `${s.recurring.name} (${formatDate(s.date)})`;
+}
+const isUsd = (s: Suggestion) => s.kind === 'valuation' && s.holding.symbol === CASH_USD;
+function sub(s: Suggestion) {
+  if (s.kind === 'valuation') return s.amount === null ? '평가금액 없음' : `지금 ${isUsd(s) ? `$${s.amount}` : formatWon(s.amount)}`;
+  return s.amount !== null ? formatWon(s.amount) : '금액 입력 필요';
+}
+
+// 평가금액 맞추기: 입력한 값이 되도록 스냅샷(시트의 holdings 행)을 그 차이만큼 고친다 (매매 기록은 그대로)
+const valuing = ref<Extract<Suggestion, { kind: 'valuation' }> | null>(null);
+const actual = ref('');
+async function saveValuation() {
+  const s = valuing.value;
+  const raw = s && holdings.value.find((h) => h.id === s.holding.id);
+  const v = Number(actual.value);
+  valuing.value = null;
+  actual.value = '';
+  if (!s || !raw || !Number.isFinite(v)) return;
+  const patch = isUsd(s)
+    ? { quantity: raw.quantity + v - s.holding.quantity }
+    : { manualValue: (raw.manualValue ?? 0) + Math.round(v) - (s.holding.manualValue ?? 0) };
+  await save('holdings', [{ ...raw, ...patch, valuedAt: today.value }]);
 }
 
 function accept(s: Suggestion) {
+  if (s.kind === 'valuation') {
+    actual.value = s.amount === null ? '' : String(s.amount);
+    valuing.value = s;
+    return;
+  }
   if (s.kind === 'card_payment') {
     const draft = emptyDraft({
       type: 'transfer', date: s.date, amount: s.amount, categoryId: null,
@@ -52,8 +80,11 @@ function accept(s: Suggestion) {
   return saveTransaction(draft);
 }
 
-const skip = (s: Suggestion) =>
-  s.kind === 'recurring' && save('recurring', [{ ...s.recurring, skippedMonths: [...s.recurring.skippedMonths, s.month] }]);
+function skip(s: Suggestion) {
+  if (s.kind === 'recurring') return save('recurring', [{ ...s.recurring, skippedMonths: [...s.recurring.skippedMonths, s.month] }]);
+  // 평가금액이 그대로면: 이번 달은 맞춘 것으로
+  if (s.kind === 'valuation') return save('holdings', [{ ...holdings.value.find((h) => h.id === s.holding.id)!, valuedAt: today.value }]);
+}
 </script>
 
 <template>
@@ -89,13 +120,21 @@ const skip = (s: Suggestion) =>
   </van-cell-group>
 
   <van-cell-group v-if="suggestions.length" inset title="할 일">
-    <van-cell v-for="s in suggestions" :key="s.key" :title="label(s)" :label="s.amount !== null ? formatWon(s.amount) : '금액 입력 필요'" center>
+    <van-cell v-for="s in suggestions" :key="s.key" :title="label(s)" :label="sub(s)" center>
       <template #value>
         <van-button v-if="s.kind === 'recurring'" size="mini" plain @click="skip(s)">건너뛰기</van-button>
-        <van-button size="mini" type="primary" @click="accept(s)">등록</van-button>
+        <van-button v-if="s.kind === 'valuation'" size="mini" plain @click="skip(s)">그대로</van-button>
+        <van-button size="mini" type="primary" @click="accept(s)">{{ s.kind === 'valuation' ? '입력' : '등록' }}</van-button>
       </template>
     </van-cell>
   </van-cell-group>
+
+  <van-dialog
+    :show="valuing !== null" :title="valuing ? label(valuing) : ''" show-cancel-button confirm-button-text="맞추기"
+    @confirm="saveValuation" @cancel="valuing = null"
+  >
+    <van-field v-model="actual" type="number" :label="valuing && isUsd(valuing) ? '달러' : '평가금액'" placeholder="증권 앱에 보이는 값" />
+  </van-dialog>
 
   <div class="section-title">최근 내역</div>
   <TxList :items="recent" swipe @edit="openEdit" @refund="openRefund" @remove="removeTx" />

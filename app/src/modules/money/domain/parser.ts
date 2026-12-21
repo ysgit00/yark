@@ -8,8 +8,12 @@
 //   충전 50000 네페        이체, 충전계좌 → 네이버페이 머니
 //   취소 12000 C 점심      환불 (음수 지출)
 //   훠궈 98300 정산 2명  지출 + 나 포함 2명이 나눠 낼 정산 ('정산'은 생략 가능)
+//   매수 S&P500 3주 45000 ISA   매수: 종목은 보유 종목 이름 일부, 계좌는 겹칠 때만
+//   매수 엔비디아 1주 150000 $100  달러 예수금 100달러 + 원화 150000
+//   매도 엔비디아 1주 250000       매도
 
 import { addDays, addMonths, dayOf, monthOf } from './dates';
+import type { Holding } from './holdings';
 import type { Account, Category, Instrument, Transaction } from './types';
 
 export interface ParseContext {
@@ -19,6 +23,7 @@ export interface ParseContext {
   defaultAccountId: string;
   defaultExpenseCategoryId: string | null;
   today: string;
+  holdings?: Holding[];
 }
 
 export type Draft = Omit<Transaction, 'id' | 'createdAt'>;
@@ -26,7 +31,7 @@ export type ParseResult =
   | { ok: true; draft: Draft; keyword: string | null; /** 나 포함 정산 인원 */ split?: number }
   | { ok: false; error: string };
 
-const OPS = { 이체: 'transfer', 충전: 'charge', 취소: 'refund', 환불: 'refund', 수입: 'income' } as const;
+const OPS = { 이체: 'transfer', 충전: 'charge', 취소: 'refund', 환불: 'refund', 수입: 'income', 매수: 'buy', 매도: 'sell' } as const;
 type Op = (typeof OPS)[keyof typeof OPS];
 
 export function parseAmount(token: string): number | null {
@@ -94,9 +99,24 @@ export function parse(input: string, ctx: ParseContext): ParseResult {
   const accounts: Account[] = [];
   let instrument: Instrument | null = null;
   let split: number | null = null;
+  let quantity: number | null = null;
+  let usd: number | null = null;
   const words: string[] = [];
+  const trade = tokens.includes('매수') || tokens.includes('매도');
 
   for (const token of tokens) {
+    if (trade) {
+      const q = /^(\d+(?:\.\d+)?)(주|좌)$/.exec(token);
+      if (quantity === null && q) {
+        quantity = Number(q[1]);
+        continue;
+      }
+      const d = /^\$(\d+(?:\.\d+)?)$|^(\d+(?:\.\d+)?)달러$/.exec(token);
+      if (usd === null && d) {
+        usd = Number(d[1] ?? d[2]);
+        continue;
+      }
+    }
     const people = /^(\d{1,2})명$/.exec(token);
     if (split === null && people && Number(people[1]) >= 2) {
       split = Number(people[1]);
@@ -136,6 +156,16 @@ export function parse(input: string, ctx: ParseContext): ParseResult {
   };
   const byId = (id: string | null | undefined) => ctx.accounts.find((a) => a.id === id);
 
+  if (op === 'buy' || op === 'sell') {
+    const holding = matchHolding(words, ctx.holdings ?? [], accounts[0]?.id);
+    const accountId = holding?.accountId ?? accounts[0]?.id ?? '';
+    return {
+      ok: true,
+      keyword: null,
+      draft: { ...base, type: op, memo: null, categoryId: null, instrumentId: null, accountId, holdingId: holding?.id ?? null, quantity, usd },
+    };
+  }
+
   if (op === 'transfer' || op === 'charge') {
     // 계좌 둘: 앞 → 뒤 / 하나(또는 수단): 그 계좌의 결제·충전계좌 → 그 계좌
     const to = accounts.length >= 2 ? accounts[1] : (accounts[0] ?? byId(instrument?.accountId));
@@ -165,6 +195,21 @@ export function parse(input: string, ctx: ParseContext): ParseResult {
     draft: { ...base, type: 'expense', amount: op === 'refund' ? -amount : amount, accountId, categoryId },
     ...(split !== null && op !== 'refund' && { split }),
   };
+}
+
+/** 단어가 이름에 가장 많이 들어 있는 보유 종목. 계좌를 적었으면 그 계좌에서만, 동점이면 못 고른다 */
+export function matchHolding(words: string[], holdings: Holding[], accountId?: string): Holding | null {
+  let best: Holding | null = null;
+  let bestScore = 0;
+  let tie = false;
+  for (const h of holdings) {
+    if (h.archived || (accountId && h.accountId !== accountId)) continue;
+    const name = norm(h.name);
+    const score = words.reduce((sum, w) => (w.length >= 2 && name.includes(norm(w)) ? sum + w.length : sum), 0);
+    if (score > bestScore) [best, bestScore, tie] = [h, score, false];
+    else if (score && score === bestScore) tie = true;
+  }
+  return tie ? null : best;
 }
 
 /** 결과 카드에서 카테고리를 고쳤을 때 그 카테고리에 추가를 제안할 단어 */

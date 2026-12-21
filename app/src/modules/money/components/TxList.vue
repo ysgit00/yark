@@ -2,7 +2,10 @@
 import CatIcon from '../../../core/pixel/CatIcon.vue';
 import type { Transaction } from '../domain/types';
 import { formatDate, formatWon } from '../format';
-import { accountById, categoryById, instrumentById } from '../useMoney';
+import { accountById, categoryById, holdings, instrumentById } from '../useMoney';
+
+const holdingName = (id: string | null | undefined) => holdings.value.find((h) => h.id === id)?.name ?? '종목';
+const qtyText = (tx: Transaction) => (tx.quantity ? ` ${tx.quantity.toLocaleString('ko-KR')}${holdings.value.find((h) => h.id === tx.holdingId)?.symbol?.startsWith('FUND:') ? '좌' : '주'}` : '');
 
 defineProps<{ items: Transaction[]; swipe?: boolean }>();
 const emit = defineEmits<{ edit: [tx: Transaction]; refund: [tx: Transaction]; remove: [tx: Transaction] }>();
@@ -11,13 +14,17 @@ function title(tx: Transaction) {
   if (tx.type === 'transfer') return tx.memo ?? `${accountById(tx.accountId)?.name} → ${accountById(tx.toAccountId)?.name}`;
   if (tx.type === 'opening') return `개시 잔액${tx.billingMonth ? ` (${tx.billingMonth} 청구)` : ''}`;
   if (tx.type === 'adjust') return '잔액 맞춤';
+  if (tx.type === 'buy' || tx.type === 'sell') return `${tx.type === 'buy' ? '매수' : '매도'} · ${holdingName(tx.holdingId)}${qtyText(tx)}`;
   return tx.memo ?? categoryById(tx.categoryId)?.name ?? '';
 }
 
 function sub(tx: Transaction) {
   const parts = [formatDate(tx.date)];
   if (tx.type === 'transfer') parts.push('이체');
-  else {
+  else if (tx.type === 'buy' || tx.type === 'sell') {
+    parts.push(accountById(tx.accountId)?.name ?? '?');
+    if (tx.usd) parts.push(`$${tx.usd}`);
+  } else {
     const cat = categoryById(tx.categoryId);
     if (cat && tx.memo) parts.push(cat.name);
     const inst = instrumentById(tx.instrumentId);
@@ -29,11 +36,12 @@ function sub(tx: Transaction) {
 }
 
 const icon = (tx: Transaction) =>
-  tx.type === 'transfer' ? '🔁' : tx.type === 'opening' || tx.type === 'adjust' ? '⚖️' : (categoryById(tx.categoryId)?.icon ?? '');
+  tx.type === 'transfer' ? '🔁' : tx.type === 'buy' || tx.type === 'sell' ? '🪙' : tx.type === 'opening' || tx.type === 'adjust' ? '⚖️' : (categoryById(tx.categoryId)?.icon ?? '');
 
 const amountText = (tx: Transaction) => {
   if (tx.type === 'expense') return (tx.amount < 0 ? '+' : '-') + formatWon(Math.abs(tx.amount));
-  if (tx.type === 'income') return '+' + formatWon(tx.amount);
+  if (tx.type === 'income' || tx.type === 'sell') return '+' + formatWon(tx.amount);
+  if (tx.type === 'buy') return '-' + formatWon(tx.amount);
   return formatWon(tx.amount);
 };
 const amountClass = (tx: Transaction) =>

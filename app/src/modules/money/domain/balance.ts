@@ -4,10 +4,11 @@ import type { Transaction } from './types';
 export function effects(tx: Pick<Transaction, 'type' | 'amount' | 'accountId' | 'toAccountId'>): [string, number][] {
   switch (tx.type) {
     case 'expense':
+    case 'buy':
       return [[tx.accountId, -tx.amount]];
     case 'transfer':
       return tx.toAccountId ? [[tx.accountId, -tx.amount], [tx.toAccountId, tx.amount]] : [[tx.accountId, -tx.amount]];
-    default: // income, opening, adjust
+    default: // income, opening, adjust, sell
       return [[tx.accountId, tx.amount]];
   }
 }

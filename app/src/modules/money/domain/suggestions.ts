@@ -1,6 +1,7 @@
-// 홈 제안 카드: ① 카드 대금 이체 ② 정기 지출 등록
+// 홈 제안 카드: ① 카드 대금 이체 ② 정기 지출 등록 ③ 평가금액 맞추기
 
 import { addMonths, dayOf, monthOf } from './dates';
+import { needsValuation, type Holding } from './holdings';
 import type { CardStatus } from './summary';
 import type { Recurring, Transaction } from './types';
 
@@ -23,7 +24,32 @@ export type Suggestion =
       date: string;
       /** null이면 금액을 물어본다 */
       amount: number | null;
+    }
+  | {
+      kind: 'valuation';
+      key: string;
+      /** 매매를 반영한 종목 */
+      holding: Holding;
+      month: string;
+      date: string;
+      /** 지금 앱이 아는 값: 평가금액(원) 또는 달러 예수금(달러) */
+      amount: number | null;
     };
+
+/** 이번 달에 아직 안 맞춘 시세 없는 종목·달러 예수금 */
+export function valuationSuggestions(holdings: Holding[], today: string): Suggestion[] {
+  const month = monthOf(today);
+  return holdings
+    .filter((h) => needsValuation(h) && monthOf(h.valuedAt || h.since) < month)
+    .map((h) => ({
+      kind: 'valuation' as const,
+      key: `valuation:${h.id}:${month}`,
+      holding: h,
+      month,
+      date: today,
+      amount: h.symbol ? h.quantity : h.manualValue,
+    }));
+}
 
 /** 결제일이 지났는데 다 차감되지 않은 청구월 */
 export function cardPaymentSuggestions(cards: CardStatus[], today: string): Suggestion[] {

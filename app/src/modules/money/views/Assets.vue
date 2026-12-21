@@ -9,7 +9,7 @@ import { holdingValue, type Holding } from '../domain/holdings';
 import { isCard, isDebt, type Account } from '../domain/types';
 import { openNew } from '../editor';
 import { formatWon } from '../format';
-import { accounts, balanceMap, cards, emptyDraft, holdingMap, holdings, priceMap, saveTransaction, settings, staleList, today } from '../useMoney';
+import { accounts, balanceMap, cards, emptyDraft, holdingMap, holdings, positions, priceMap, saveTransaction, settings, staleList, today } from '../useMoney';
 import PixelIcon from '../../../core/pixel/PixelIcon.vue';
 
 const active = computed(() => accounts.value.filter((a) => !a.archived));
@@ -17,7 +17,12 @@ const active = computed(() => accounts.value.filter((a) => !a.archived));
 const balance = (a: Account) => balanceMap.value.get(a.id) ?? 0;
 /** 예수금 + 보유 종목 평가 */
 const total = (a: Account) => balance(a) + (holdingMap.value.get(a.id) ?? 0);
-const held = (a: Account) => holdings.value.filter((h) => h.accountId === a.id && !h.archived);
+/** 매매를 반영한 보유 종목 (보유 수량이 0이 된 종목은 숨긴다) */
+const held = (a: Account) =>
+  positions.value.map((p) => p.holding).filter((h) => h.accountId === a.id && !h.archived && (h.quantity !== 0 || !h.symbol));
+/** 스냅샷 이후 판 종목의 실현 손익 합 (모르는 종목은 뺀다) */
+const realized = (a: Account) =>
+  positions.value.filter((p) => p.holding.accountId === a.id).reduce((sum, p) => sum + (p.realized ?? 0), 0);
 const valueOf = (h: Holding) => holdingValue(h, priceMap.value, today.value, today.value);
 /** 매입 총액을 아는 종목만으로 낸 손익 */
 function gain(list: Holding[]) {
@@ -141,6 +146,9 @@ async function adjust() {
       </div>
       <div v-if="gain(held(selected))" class="held__row held__sum">
         <span>평가 손익</span><span :class="gain(held(selected))!.amount >= 0 ? 'up' : 'down'">{{ signed(gain(held(selected))!.amount) }}</span>
+      </div>
+      <div v-if="realized(selected)" class="held__row held__sum">
+        <span>실현 손익</span><span :class="realized(selected) >= 0 ? 'up' : 'down'">{{ signed(realized(selected)) }}</span>
       </div>
     </div>
     <van-field

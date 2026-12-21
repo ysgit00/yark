@@ -51,7 +51,7 @@ export interface Category {
   archived: boolean;
 }
 
-export type TxType = 'expense' | 'income' | 'transfer' | 'opening' | 'adjust';
+export type TxType = 'expense' | 'income' | 'transfer' | 'opening' | 'adjust' | 'buy' | 'sell';
 
 export interface Transaction {
   id: string;
@@ -72,6 +72,12 @@ export interface Transaction {
   importKey?: string | null;
   /** 정산으로 받은 돈(음수 지출)·돌려준 돈(양수 지출)이 누구 몫인지 */
   settlementId?: string | null;
+  /** 매수·매도: 종목, 수량(펀드는 좌수). amount는 원화 정산금액(수수료·세금 포함) */
+  holdingId?: string | null;
+  quantity?: number | null;
+  /** 해외주식: 매수에 쓴 달러 예수금, 매도로 받은 달러. fx는 입력 시 환율 */
+  usd?: number | null;
+  fx?: number | null;
   createdAt: string;
 }
 

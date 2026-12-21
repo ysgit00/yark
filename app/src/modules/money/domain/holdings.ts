@@ -1,7 +1,9 @@
 // 증권 계좌의 보유 종목 평가. 계좌 원장(거래)은 예수금, 종목은 holdings × 시세.
+// holdings 행은 since 날짜의 스냅샷이고, 그 뒤 매수·매도(buy/sell 거래)로 수량·매입금액을 계산한다.
 // 시세는 서버가 매일 받아 prices에 둔다: id = 기호(최신), 기호@YYYY-MM(그 달 마지막 값)
 
 import { monthOf } from './dates';
+import type { Transaction } from './types';
 
 export interface Holding {
   id: string;
@@ -17,6 +19,8 @@ export interface Holding {
   manualValue: number | null;
   /** 이 날부터 평가에 넣는다 (그 전 잔액은 원장에 이미 들어 있다) */
   since: string;
+  /** 평가금액(시세 없는 종목)·달러 예수금을 마지막으로 맞춘 날 */
+  valuedAt?: string | null;
   sortOrder: number;
   archived: boolean;
 }
@@ -30,6 +34,69 @@ export interface Price {
 }
 
 export const FX_USD = 'CURRENCY:USDKRW';
+export const CASH_USD = 'CASH:USD';
+export const isUsSymbol = (symbol: string | null) => /^(NASDAQ|NYSE|NYSEARCA|AMEX|BATS):/.test(symbol ?? '');
+
+export interface Position {
+  /** 매매를 반영한 종목 (quantity·costBasis·manualValue가 바뀐 사본) */
+  holding: Holding;
+  /** 스냅샷 이후 실현 손익. 매입금액을 모르는 종목을 팔았으면 null */
+  realized: number | null;
+}
+
+/**
+ * 스냅샷 + 매매 → 종목별 현재 수량·매입금액(이동평균)·실현 손익.
+ * 매수: 수량 +, 매입금액 + (원화 + 달러 × 환율), 같은 계좌의 달러 예수금 − 달러
+ * 매도: 평균단가 × 판 수량만큼 매입금액 −, 받은 금액과의 차이가 실현 손익, 달러 예수금 + 받은 달러
+ * 시세 없는 종목의 평가금액(manualValue)은 매입금액 변화만큼 따라 움직인다.
+ */
+export function applyTrades(holdings: Holding[], transactions: Transaction[], asOf?: string): Position[] {
+  const state = new Map(holdings.map((h) => [h.id, { h, qty: h.quantity, cost: h.costBasis, manual: 0, realized: 0 as number | null }]));
+  const usdOf = (accountId: string) => [...state.values()].find((s) => s.h.accountId === accountId && s.h.symbol === CASH_USD);
+  const trades = transactions
+    .filter((t) => (t.type === 'buy' || t.type === 'sell') && t.holdingId && (!asOf || t.date <= asOf))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+  for (const t of trades) {
+    const s = state.get(t.holdingId!);
+    if (!s || t.date < s.h.since) continue; // 스냅샷 이전 매매는 이미 들어 있다
+    const qty = t.quantity ?? 0;
+    const usd = t.usd ?? 0;
+    const krw = t.amount + Math.round(usd * (t.fx ?? 0));
+    const cash = usdOf(s.h.accountId);
+    if (t.type === 'buy') {
+      s.qty += qty;
+      s.cost = (s.cost ?? 0) + krw;
+      s.manual += krw;
+      if (cash && cash !== s) cash.qty -= usd;
+    } else {
+      const out = s.cost !== null && s.qty > 0 ? Math.round((s.cost * Math.min(qty, s.qty)) / s.qty) : null;
+      s.qty -= qty;
+      if (out !== null) s.cost! -= out;
+      s.realized = out === null || s.realized === null ? null : s.realized + krw - out;
+      s.manual -= out ?? krw;
+      if (cash && cash !== s) cash.qty += usd;
+    }
+  }
+  return [...state.values()].map(({ h, qty, cost, manual, realized }) => ({
+    holding: {
+      ...h,
+      quantity: Math.round(qty * 10_000) / 10_000,
+      costBasis: cost,
+      manualValue: h.manualValue === null && manual === 0 ? null : (h.manualValue ?? 0) + manual,
+    },
+    realized,
+  }));
+}
+
+/** 펀드를 금액으로 샀을 때 최신 기준가로 추정한 좌수. 기준가가 없으면 null */
+export function estimateUnits(h: Holding, prices: Map<string, Price>, amount: number): number | null {
+  const p = h.symbol?.startsWith('FUND:') ? prices.get(h.symbol) : undefined;
+  return p && p.price > 0 ? Math.floor((amount * 1000) / p.price) : null; // 좌 미만은 버린다
+}
+
+/** 매달 평가금액을 손으로 맞출 종목: 시세 기호가 없는 것과 달러 예수금 */
+export const needsValuation = (h: Holding) => !h.archived && (!h.symbol || h.symbol === CASH_USD);
+
 
 /** asOf가 지난 달 이전이면 그 달 마지막 시세, 아니면 최신 시세 */
 function priceAt(prices: Map<string, Price>, symbol: string, asOf: string, today: string) {

@@ -2,11 +2,14 @@
 import CatIcon from '../../../core/pixel/CatIcon.vue';
 // 거래 입력·수정 폼. 직접 입력, 채팅 파싱 결과 확인, 제안 카드, 내역 수정, 가져오기 수정이 모두 이 폼을 거친다.
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
+import { showToast } from 'vant';
+import { save, uuid } from '../../../core/store';
+import { estimateUnits, FX_USD, isUsSymbol, type Holding } from '../domain/holdings';
 import type { Draft } from '../domain/parser';
 import { linkToSettlement, settlementLabel, splitEvenly } from '../domain/settlement';
 import { formatWon } from '../format';
 import {
-  accounts, categories, instruments, isCardAccount, isDebtAccount, openSettlements, settlementStatusList, settlements,
+  accounts, categories, holdings, instruments, isCardAccount, isDebtAccount, openSettlements, priceMap, settlementStatusList, settlements,
   type SplitRow,
 } from '../useMoney';
 
@@ -34,19 +37,54 @@ const initial = flip(props.draft) || linkedIn ? -props.draft.amount : props.draf
 const amount = ref(initial ? String(initial) : ''); // 0이면 비워 두고 바로 입력
 const value = computed(() => Math.round(Number(amount.value)) || 0);
 
+const brokerages = computed(() => accounts.value.filter((a) => a.type === 'brokerage' && (!a.archived || a.id === form.accountId)));
 const TYPES = computed(() => [
   ['expense', '지출'],
   ['income', '수입'],
   ['transfer', '이체'],
+  ...(brokerages.value.length ? [['buy', '매수'], ['sell', '매도']] as const : []),
   ...(props.draft.type === 'opening' ? [['opening', '개시 잔액'] as const] : []),
 ] as const);
+const isTrade = computed(() => form.type === 'buy' || form.type === 'sell');
 
-const activeAccounts = computed(() => accounts.value.filter((a) => !a.archived || a.id === form.accountId));
+const activeAccounts = computed(() =>
+  isTrade.value ? brokerages.value : accounts.value.filter((a) => !a.archived || a.id === form.accountId));
+
+// ── 매수·매도: 종목, 수량, 달러 ──
+const NEW = '__new';
+const holdingId = ref<string | null>(props.draft.holdingId ?? null);
+const accountHoldings = computed(() => holdings.value.filter((h) => h.accountId === form.accountId && (!h.archived || h.id === holdingId.value)));
+const holding = computed(() => holdings.value.find((h) => h.id === holdingId.value));
+const newName = ref('');
+const newSymbol = ref('');
+const qty = ref(props.draft.quantity ? String(props.draft.quantity) : '');
+const usd = ref(props.draft.usd ? String(props.draft.usd) : '');
+const isFund = computed(() => !!holding.value?.symbol?.startsWith('FUND:'));
+/** 종목코드 입력: 6자리 → 국내(KRX:), 12자리 K… → 펀드(FUND:), 나머지는 그대로(AAPL, NYSE:MO) */
+function toSymbol(code: string): string | null {
+  const c = code.trim().toUpperCase();
+  if (!c) return null;
+  if (c.includes(':')) return c;
+  if (/^[0-9][0-9A-Z]{5}$/.test(c)) return `KRX:${c}`;
+  if (/^K[0-9A-Z]{11}$/.test(c)) return `FUND:${c}`;
+  return c;
+}
+const tradeSymbol = computed(() => (holdingId.value === NEW ? toSymbol(newSymbol.value) : (holding.value?.symbol ?? null)));
+const showUsd = computed(() => {
+  const sym = tradeSymbol.value;
+  return isTrade.value && (isUsSymbol(sym) || priceMap.value.get(sym ?? '')?.currency === 'USD' || /^[A-Z.]{1,5}$/.test(sym ?? ''));
+});
+watch(() => [form.type, form.accountId], () => {
+  if (!isTrade.value) return;
+  if (!brokerages.value.some((a) => a.id === form.accountId)) form.accountId = brokerages.value[0]?.id ?? form.accountId;
+  if (holdingId.value !== NEW && !accountHoldings.value.some((h) => h.id === holdingId.value)) holdingId.value = accountHoldings.value[0]?.id ?? NEW;
+}, { immediate: true });
 const kindCategories = computed(() =>
   categories.value.filter((c) => c.kind === (form.type === 'income' ? 'income' : 'expense') && (!c.archived || c.id === form.categoryId)),
 );
 const hasCategory = computed(() => (form.type === 'expense' || form.type === 'income') && !linkId.value);
-const amountLabel = computed(() => (flip(form) ? '갚을 금액' : form.type === 'income' ? '받은 금액' : '금액'));
+const amountLabel = computed(() =>
+  flip(form) ? '갚을 금액' : form.type === 'income' ? '받은 금액' : form.type === 'buy' ? '원화 금액' : form.type === 'sell' ? '받은 원화' : '금액');
 
 // 수입·지출 유형이 바뀌면 그 유형의 카테고리로
 watch(() => form.type, () => {
@@ -91,11 +129,36 @@ function evenly() {
 const amountInput = ref<HTMLInputElement>();
 onMounted(() => !amount.value && nextTick(() => amountInput.value?.focus()));
 
-function submit() {
-  if (!value.value || !form.accountId) return;
+/** 매수·매도 칸 → 거래 필드. 새 종목이면 holdings에 만든다. 못 채우면 null */
+async function tradeFields(): Promise<Pick<Draft, 'holdingId' | 'quantity' | 'usd' | 'fx'> | null> {
+  const dollars = showUsd.value ? Number(usd.value) || 0 : 0;
+  if (!value.value && !dollars) return null;
+  let h: Holding | undefined = holding.value;
+  if (holdingId.value === NEW) {
+    if (!newName.value.trim()) return showToast('종목 이름을 입력하세요'), null;
+    h = {
+      id: uuid(), accountId: form.accountId, name: newName.value.trim(), symbol: tradeSymbol.value, quantity: 0, costBasis: 0,
+      manualValue: null, since: form.date, valuedAt: null, sortOrder: holdings.value.length, archived: false,
+    };
+  }
+  if (!h) return showToast('종목을 고르세요'), null;
+  const krw = value.value + Math.round(dollars * (priceMap.value.get(FX_USD)?.price ?? 0));
+  // 펀드는 금액만 넣으면 최신 기준가로 좌수 추정. 주식은 수량이 있어야 한다
+  const quantity = Number(qty.value) || (form.type === 'buy' ? estimateUnits(h, priceMap.value, krw) : null);
+  if (!quantity && h.symbol && !h.symbol.startsWith('FUND:')) return showToast('수량을 입력하세요'), null;
+  const fx = dollars ? (props.draft.fx ?? priceMap.value.get(FX_USD)?.price ?? null) : null;
+  if (holdingId.value === NEW) await save('holdings', [h]);
+  return { holdingId: h.id, quantity: quantity || null, usd: dollars || null, fx };
+}
+
+async function submit() {
+  if (!form.accountId) return;
+  const trade = isTrade.value ? await tradeFields() : { holdingId: null, quantity: null, usd: null, fx: null };
+  if (!trade || (!isTrade.value && !value.value)) return;
   if (form.type === 'transfer' && (!form.toAccountId || form.toAccountId === form.accountId)) return;
   let out: Draft = {
     ...form,
+    ...trade,
     amount: flip(form) ? -Math.abs(value.value) : value.value,
     categoryId: form.type === 'expense' || form.type === 'income' ? form.categoryId : null,
     toAccountId: form.type === 'transfer' ? form.toAccountId : null,
@@ -132,6 +195,23 @@ function submit() {
       <input ref="amountInput" v-model="amount" class="amount__input" inputmode="numeric" pattern="[0-9]*" placeholder="0" />
       <span class="amount__won">원</span>
     </label>
+
+    <van-cell-group v-if="isTrade" inset class="trade">
+      <van-field label="종목">
+        <template #input>
+          <select v-model="holdingId" class="native">
+            <option v-for="h in accountHoldings" :key="h.id" :value="h.id">{{ h.name }}</option>
+            <option :value="NEW">+ 새 종목</option>
+          </select>
+        </template>
+      </van-field>
+      <template v-if="holdingId === NEW">
+        <van-field v-model="newName" label="종목 이름" placeholder="예: TIGER 미국S&P500" />
+        <van-field v-model="newSymbol" label="종목코드" placeholder="069500 · AAPL · 펀드 K55…" />
+      </template>
+      <van-field v-model="qty" type="number" :label="isFund ? '좌수' : '수량'" :placeholder="isFund && form.type === 'buy' ? '비우면 기준가로 추정' : '주'" />
+      <van-field v-if="showUsd" v-model="usd" type="number" :label="form.type === 'buy' ? '쓴 달러' : '받은 달러'" placeholder="달러 예수금에서 (선택)" />
+    </van-cell-group>
 
     <div v-if="hasCategory" class="chips">
       <button
@@ -219,6 +299,7 @@ function submit() {
 .chip { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border: 0; clip-path: var(--px); box-shadow: inset 0 0 0 2px var(--line); background: #fff; color: var(--ink); font: inherit; font-size: 13px; }
 .chip.on { box-shadow: inset 0 0 0 2px var(--ink); background: linear-gradient(180deg, #a8f0e4, var(--mint)); font-weight: 700; }
 .split { margin-top: 12px; }
+.trade { margin-bottom: 12px; }
 .split__row { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid #f2f2f2; font-size: 14px; }
 .split__name { flex: 1; min-width: 0; border: 0; outline: none; font: inherit; }
 .split__amount { width: 96px; border: 0; outline: none; font: inherit; text-align: right; }
