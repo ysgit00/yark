@@ -30,9 +30,11 @@ function accept(s: Suggestion) {
     return openNew(draft, '카드 대금 이체');
   }
   const r = s.recurring;
+  // 대출 계좌의 정기 항목 = 월급에서 빠지는 원금 상환: 지출이 아니라 남은 원금을 줄이는 잔액 조정
+  const loan = accountById(r.accountId)?.type === 'loan';
   const draft = emptyDraft({
-    date: s.date, amount: s.amount ?? 0, accountId: r.accountId, instrumentId: r.instrumentId,
-    categoryId: r.categoryId, memo: r.memo ?? r.name, recurringId: r.id,
+    date: s.date, amount: s.amount ?? 0, accountId: r.accountId, instrumentId: loan ? null : r.instrumentId,
+    categoryId: loan ? null : r.categoryId, memo: r.memo ?? r.name, recurringId: r.id, ...(loan && { type: 'adjust' as const }),
   });
   if (s.amount === null) return openNew(draft, `${r.name} 금액 입력`);
   return saveTransaction(draft);
