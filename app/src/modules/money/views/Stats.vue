@@ -158,7 +158,7 @@ async function fillFromLastMonth() {
 .month { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 12px; }
 .month__label { font-weight: 600; min-width: 100px; text-align: center; }
 .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 16px 4px; }
-.summary__item { cursor: pointer; background: #fff; clip-path: var(--px); box-shadow: inset 0 0 0 2px var(--ink); padding: 12px; }
+.summary__item { cursor: pointer; background: #fff; box-shadow: inset 0 0 0 2px var(--ink); padding: 12px; }
 .summary__label { color: var(--van-text-color-2); font-size: 12px; }
 .summary__value { font-size: 18px; font-weight: 700; margin-top: 2px; }
 .plus { color: var(--income); }
@@ -171,7 +171,7 @@ async function fillFromLastMonth() {
 .row__name { display: inline-flex; align-items: center; gap: 6px; }
 .bar { height: 8px; background: #efe6ff; box-shadow: inset 0 0 0 1px var(--line); margin-top: 6px; overflow: hidden; }
 .bar__fill { height: 100%; background: repeating-linear-gradient(90deg, var(--pink) 0 6px, #ff8cc0 6px 8px); }
-.trend { display: flex; gap: 4px; height: 140px; padding: 12px 16px 4px; margin: 0 16px; background: #fff; clip-path: var(--px); box-shadow: inset 2px 0 0 var(--ink), inset -2px 0 0 var(--ink), inset 0 2px 0 var(--ink); }
+.trend { display: flex; gap: 4px; height: 140px; padding: 12px 16px 4px; margin: 0 16px; background: #fff; box-shadow: inset 2px 0 0 var(--ink), inset -2px 0 0 var(--ink), inset 0 2px 0 var(--ink); }
 .trend__col { flex: 1; display: flex; flex-direction: column; border: 0; background: transparent; padding: 0; }
 .trend__col.on { background: #efe6ff; }
 .trend__bars { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 3px; }
@@ -179,6 +179,6 @@ async function fillFromLastMonth() {
 .income { background: var(--mint); }
 .expense { background: var(--pink); }
 .trend__label { font-size: 12px; color: var(--van-text-color-2); padding: 4px 0; }
-.legend { display: flex; align-items: center; gap: 4px; justify-content: flex-end; padding: 0 16px 12px; margin: 0 16px; background: #fff; clip-path: var(--px); box-shadow: inset 2px 0 0 var(--ink), inset -2px 0 0 var(--ink), inset 0 -2px 0 var(--ink); font-size: 12px; color: var(--van-text-color-2); }
+.legend { display: flex; align-items: center; gap: 4px; justify-content: flex-end; padding: 0 16px 12px; margin: 0 16px; background: #fff; box-shadow: inset 2px 0 0 var(--ink), inset -2px 0 0 var(--ink), inset 0 -2px 0 var(--ink); font-size: 12px; color: var(--van-text-color-2); }
 .dot { width: 8px; height: 8px; display: inline-block; margin-left: 8px; }
 </style>

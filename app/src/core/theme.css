@@ -21,8 +21,7 @@
   --pink-dark: #d6246e;
   --mint: #5fd6c6;
   --income: #0b7a70;
-  /* 계단 모서리 */
-  --px: polygon(0 3px, 3px 3px, 3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 3px calc(100% - 3px), 0 calc(100% - 3px));
+  --shadow: #ffb3d4;
 
   --van-base-font: 'Galmuri11', system-ui, sans-serif;
   --van-primary-color: var(--pink-dark);
@@ -69,11 +68,10 @@ body {
   -webkit-font-smoothing: none;
 }
 
-/* 픽셀 상자: 계단 모서리 + 2px 진보라 테두리 */
+/* 픽셀 상자: 2px 진보라 테두리 + 연분홍 그림자 */
 .px-box,
 .van-cell-group--inset {
-  clip-path: var(--px);
-  box-shadow: inset 0 0 0 2px var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink), 4px 4px 0 var(--shadow);
   background: #fff;
 }
 .van-cell-group--inset { padding: 2px; }
@@ -82,7 +80,7 @@ body {
 .van-cell-group__title { font-weight: 700; }
 
 /* 젤리 버튼 */
-.van-button { clip-path: var(--px); font-family: var(--van-base-font); }
+.van-button { font-family: var(--van-base-font); }
 .van-button--primary {
   background: linear-gradient(180deg, #ff8cc0, var(--pink));
   box-shadow: inset 0 0 0 2px var(--ink), inset 0 -3px 0 #d9408a;
@@ -107,7 +105,6 @@ body {
 .van-popup--bottom { border-top: 2px solid var(--ink); }
 .van-dialog { box-shadow: inset 0 0 0 2px var(--ink), 4px 4px 0 #c9b8f5; clip-path: none; }
 .van-toast { border-radius: 0; font-family: var(--van-base-font); }
-.van-tag { clip-path: var(--px); }
 .van-field__control { font-family: var(--van-base-font); }
 
 /* 버튼 안 픽셀 아이콘 + 글자 */
@@ -129,9 +126,8 @@ body {
 
 /* Y2K 창 */
 .win {
-  clip-path: var(--px);
   background: #fff;
-  box-shadow: inset 0 0 0 2px var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink), 6px 6px 0 var(--pink);
 }
 .win__bar {
   height: 26px;

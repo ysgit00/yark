@@ -171,7 +171,7 @@ const connection = getConnection();
 <style scoped>
 .list-icon { margin-right: 10px; }
 .icon-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.icon-grid__btn { display: flex; padding: 5px; border: 0; background: #fff; clip-path: var(--px); box-shadow: inset 0 0 0 2px var(--line); }
+.icon-grid__btn { display: flex; padding: 5px; border: 0; background: #fff; box-shadow: inset 0 0 0 2px var(--line); }
 .icon-grid__btn.on { background: linear-gradient(180deg, #a8f0e4, var(--mint)); box-shadow: inset 0 0 0 2px var(--ink); }
 .actions { display: flex; flex-direction: column; gap: 8px; padding: 16px; }
 .native { width: 100%; border: 0; background: transparent; font: inherit; color: inherit; text-align: right; }

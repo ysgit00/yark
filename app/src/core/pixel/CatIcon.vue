@@ -16,5 +16,5 @@ const s = computed(() => props.size ?? 24);
 
 <style scoped>
 .cat-icon { display: inline-flex; flex: none; vertical-align: middle; }
-.cat-icon--emoji { align-items: center; justify-content: center; background: #efe6ff; clip-path: var(--px); box-shadow: inset 0 0 0 2px var(--ink); }
+.cat-icon--emoji { align-items: center; justify-content: center; background: #efe6ff; box-shadow: inset 0 0 0 2px var(--ink); }
 </style>

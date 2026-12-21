@@ -113,7 +113,7 @@ async function offerKeyword(d: Draft) {
 }
 .input-bar__field {
   flex: 1; min-width: 0; height: 36px; box-sizing: border-box; padding: 0 12px; border: 0; outline: none;
-  font: inherit; font-size: 13px; color: var(--ink); background: #fff; clip-path: var(--px); box-shadow: inset 0 0 0 2px var(--ink);
+  font: inherit; font-size: 13px; color: var(--ink); background: #fbf8ff; box-shadow: inset 0 0 0 2px var(--ink), inset 4px 4px 0 0 #e4daf8;
 }
-.input-bar__field:focus { box-shadow: inset 0 0 0 2px var(--pink-dark); }
+.input-bar__field:focus { box-shadow: inset 0 0 0 2px var(--pink-dark), inset 4px 4px 0 0 #e4daf8; }
 </style>
