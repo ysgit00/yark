@@ -1,0 +1,135 @@
+/* yark 테마: Vaporwave + 우주, Y2K 창, 픽셀아트 (docs/PLAN.md '디자인') */
+@font-face {
+  font-family: 'Galmuri11';
+  src: url('../assets/fonts/Galmuri11.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Galmuri11';
+  src: url('../assets/fonts/Galmuri11-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  --ink: #2a1b4a;
+  --ink-2: #6b5a8e;
+  --paper: #f6f0ff;
+  --line: #d6c8f5;
+  --pink: #ff5fa2;
+  --pink-dark: #d6246e;
+  --mint: #5fd6c6;
+  --income: #0b7a70;
+  /* 계단 모서리 */
+  --px: polygon(0 3px, 3px 3px, 3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 3px calc(100% - 3px), 0 calc(100% - 3px));
+
+  --van-base-font: 'Galmuri11', system-ui, sans-serif;
+  --van-primary-color: var(--pink-dark);
+  --van-text-color: var(--ink);
+  --van-text-color-2: var(--ink-2);
+  --van-text-color-3: #8c7fae;
+  --van-border-color: #e4daf8;
+  --van-background: var(--paper);
+  --van-background-2: #ffffff;
+  --van-active-color: #efe6ff;
+  --van-font-size-xs: 11px;
+  --van-font-size-sm: 12px;
+  --van-font-size-md: 13px;
+  --van-font-size-lg: 15px;
+  --van-radius-sm: 0;
+  --van-radius-md: 0;
+  --van-radius-lg: 0;
+  --van-cell-font-size: 13px;
+  --van-cell-group-inset-radius: 0;
+  --van-cell-group-title-color: var(--ink-2);
+  --van-cell-group-title-font-size: 12px;
+  --van-button-radius: 0;
+  --van-button-primary-background: var(--pink);
+  --van-button-primary-border-color: var(--pink);
+  --van-button-primary-color: var(--ink);
+  --van-button-default-color: var(--ink);
+  --van-popup-round-radius: 0;
+  --van-dialog-radius: 0;
+  --van-nav-bar-background: var(--paper);
+  --van-nav-bar-title-text-color: var(--ink);
+  --van-nav-bar-icon-color: var(--ink);
+  --van-nav-bar-text-color: var(--ink);
+  --van-tabbar-item-active-color: var(--pink-dark);
+  --van-tabbar-item-text-color: var(--ink-2);
+  --van-switch-on-background: var(--pink);
+  --van-tag-radius: 0;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--van-base-font);
+  -webkit-font-smoothing: none;
+}
+
+/* 픽셀 상자: 계단 모서리 + 2px 진보라 테두리 */
+.px-box,
+.van-cell-group--inset {
+  clip-path: var(--px);
+  box-shadow: inset 0 0 0 2px var(--ink);
+  background: #fff;
+}
+.van-cell-group--inset { padding: 2px; }
+.van-cell-group--inset .van-cell { background: transparent; }
+.van-cell::after { border-bottom: 2px dotted var(--line); transform: none; }
+.van-cell-group__title { font-weight: 700; }
+
+/* 젤리 버튼 */
+.van-button { clip-path: var(--px); font-family: var(--van-base-font); }
+.van-button--primary {
+  background: linear-gradient(180deg, #ff8cc0, var(--pink));
+  box-shadow: inset 0 0 0 2px var(--ink), inset 0 -3px 0 #d9408a;
+  font-weight: 700;
+}
+.van-button--default,
+.van-button--plain {
+  background: linear-gradient(180deg, #fff, #e6e0fa);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink), inset 0 -3px 0 #c9b8f5;
+  border-color: transparent;
+}
+.van-button--danger { box-shadow: inset 0 0 0 2px var(--ink), inset 0 -3px 0 #a3172e; }
+.van-button:active { filter: brightness(0.95); }
+
+.van-nav-bar { border-bottom: 2px solid var(--ink); }
+.van-nav-bar::after { display: none; }
+.van-nav-bar__title { font-weight: 700; letter-spacing: 1px; }
+.van-tabbar { border-top: 2px solid var(--ink); }
+.van-tabbar::after,
+.van-hairline--top-bottom::after { display: none; }
+.van-popup--bottom { border-top: 2px solid var(--ink); }
+.van-dialog { box-shadow: inset 0 0 0 2px var(--ink), 4px 4px 0 #c9b8f5; clip-path: none; }
+.van-toast { border-radius: 0; font-family: var(--van-base-font); }
+.van-tag { clip-path: var(--px); }
+.van-field__control { font-family: var(--van-base-font); }
+
+/* Y2K 창 */
+.win {
+  clip-path: var(--px);
+  background: #fff;
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.win__bar {
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px 0 10px;
+  background: linear-gradient(180deg, #e9e4ff 0%, #b9c6ff 48%, #9fb0ff 52%, #c8d3ff 100%);
+  border-bottom: 2px solid var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.blink { animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .blink { animation: none; }
+}

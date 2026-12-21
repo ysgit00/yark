@@ -8,9 +8,10 @@ import { monthSummary } from '../domain/stats';
 import type { Suggestion } from '../domain/suggestions';
 import { openEdit, openNew, openRefund, removeTx } from '../editor';
 import { formatDate, formatWon } from '../format';
+import HomeHero from '../components/HomeHero.vue';
 import TxList from '../components/TxList.vue';
 import {
-  accountById, accounts, cards, cash, emptyDraft, openSettlements, saveTransaction, settlements, suggestions, today, transactions,
+  accountById, accounts, cards, emptyDraft, openSettlements, saveTransaction, settlements, suggestions, today, transactions,
 } from '../useMoney';
 
 // 받을 돈: 정산 대기 중인 사람별 남은 금액
@@ -60,11 +61,7 @@ const skip = (s: Suggestion) =>
     저장 실패 {{ store.pending.length }}건 · 눌러서 재시도
   </van-notice-bar>
 
-  <section class="hero">
-    <div class="hero__label">가용 현금</div>
-    <div class="hero__value">{{ formatWon(cash) }}</div>
-    <div class="hero__sub">입출금 잔액 − 이번·다음 달 카드 결제 예정</div>
-  </section>
+  <HomeHero />
 
   <van-cell-group inset title="이번 달 지출">
     <van-cell :title="formatWon(spent)" value="통계 보기" is-link @click="go('stats')" />
@@ -105,10 +102,6 @@ const skip = (s: Suggestion) =>
 </template>
 
 <style scoped>
-.hero { padding: 20px 16px 8px; }
-.hero__label { color: var(--van-text-color-2); font-size: 13px; }
-.hero__value { font-size: 28px; font-weight: 700; margin: 4px 0; }
-.hero__sub { color: var(--van-text-color-3); font-size: 12px; }
 .muted { color: var(--van-text-color-3); font-size: 12px; }
-.section-title { padding: 16px 16px 8px; color: var(--van-text-color-2); font-size: 14px; }
+.section-title { padding: 16px 16px 8px; color: var(--van-text-color-2); font-size: 12px; font-weight: 700; }
 </style>

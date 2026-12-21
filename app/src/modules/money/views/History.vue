@@ -80,6 +80,6 @@ const label = computed(() => `${Number(month.value.slice(0, 4))}년 ${Number(mon
 .month__label { font-weight: 600; min-width: 100px; text-align: center; }
 .chips { display: flex; gap: 8px; padding: 0 16px 8px; }
 .filters { display: flex; gap: 8px; padding: 0 16px 8px; }
-.filters select { flex: 1; padding: 6px; border: 1px solid #ddd; border-radius: 6px; background: #fff; font: inherit; }
+.filters select { flex: 1; padding: 6px; border: 0; clip-path: var(--px); box-shadow: inset 0 0 0 2px var(--ink); background: #fff; font: inherit; color: var(--ink); }
 .totals { display: flex; justify-content: space-between; padding: 4px 20px 12px; color: var(--van-text-color-2); font-size: 14px; }
 </style>

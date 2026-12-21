@@ -1,0 +1,121 @@
+<script setup lang="ts">
+// 홈 상단: Y2K 창 안의 배경 장면 + 행성 + 가용 현금
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { skyOf, STAGES } from '../domain/planet';
+import { formatWon } from '../format';
+import { cash, planet, savedCount } from '../useMoney';
+import { drawPlanet, drawScene } from './pixel/art';
+import PixelArt from './pixel/PixelArt.vue';
+
+const SCENE_H = 172;
+const DOT = 1.5; // 장면과 행성의 도트 크기(px)
+const PLANET_W = 156;
+
+const sceneEl = ref<HTMLElement>();
+const sceneW = ref(346);
+const hour = ref(new Date().getHours());
+let observer: ResizeObserver | undefined;
+let clock: ReturnType<typeof setInterval> | undefined;
+onMounted(() => {
+  observer = new ResizeObserver(([entry]) => (sceneW.value = Math.round(entry!.contentRect.width)));
+  if (sceneEl.value) observer.observe(sceneEl.value);
+  clock = setInterval(() => (hour.value = new Date().getHours()), 5 * 60_000);
+});
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  clearInterval(clock);
+});
+
+const sceneArt = computed(() => drawScene(skyOf(hour.value), Math.round(sceneW.value / DOT), Math.round(SCENE_H / DOT), planet.value.shower));
+const planetArt = computed(() => drawPlanet(planet.value.stage, planet.value.surface, planet.value.progress));
+
+const short = (n: number) => (n >= 100_000_000 ? `${n / 100_000_000}억` : n > 0 ? `${n / 10_000_000}천만` : '0원');
+const lines = computed(() => {
+  const p = planet.value;
+  const next = STAGES[p.stage + 1];
+  const out = [`${p.stage}단계 · ${STAGES[p.stage]!.name}`, next && p.remaining !== null ? `${short(next.min)}까지 ${formatWon(p.remaining)}` : '최고 단계'];
+  if (p.pace !== null) {
+    out.push(
+      p.pace === Infinity ? '예산 초과' : p.pace < 0.9 ? `예산보다 ${Math.round((1 - p.pace) * 100)}% 덜 쓰는 중` : p.pace <= 1.1 ? '예산대로 쓰는 중' : `예산보다 ${Math.round((p.pace - 1) * 100)}% 빠름`,
+    );
+  }
+  return out;
+});
+
+// 행성을 누르면 상태 한 줄 (5초)
+const bubble = ref(false);
+let bubbleTimer: ReturnType<typeof setTimeout> | undefined;
+function toggleBubble() {
+  bubble.value = !bubble.value;
+  clearTimeout(bubbleTimer);
+  if (bubble.value) bubbleTimer = setTimeout(() => (bubble.value = false), 5000);
+}
+
+// 저장하면 별 하나가 행성으로 날아가 흡수
+const flying = ref(0);
+watch(savedCount, () => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  flying.value++;
+  const id = flying.value;
+  setTimeout(() => flying.value === id && (flying.value = 0), 600);
+});
+</script>
+
+<template>
+  <section class="hero win">
+    <div class="win__bar">
+      <span>my_planet.exe</span>
+      <span class="win__btns" aria-hidden="true"><i>_</i><i>□</i><i>×</i></span>
+    </div>
+    <div ref="sceneEl" class="scene">
+      <PixelArt :art="sceneArt" :width="sceneW" :height="SCENE_H" />
+      <button class="planet" type="button" :aria-label="lines.join(', ')" @click="toggleBubble">
+        <PixelArt :art="planetArt" :width="PLANET_W" :height="(PLANET_W * 72) / 104" />
+      </button>
+      <div v-if="bubble" class="bubble px-box" role="status">
+        <b>{{ lines[0] }}</b>
+        <span v-for="l in lines.slice(1)" :key="l">{{ l }}</span>
+      </div>
+      <span v-if="flying" :key="flying" class="fly-star" aria-hidden="true" />
+    </div>
+    <div class="cash">
+      <span class="cash__label">가용 현금</span>
+      <span class="cash__value">{{ formatWon(cash) }}</span>
+      <span class="cash__label">입출금 잔액 − 이번·다음 달 카드값</span>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.hero { margin: 12px 16px; }
+.win__btns { display: flex; gap: 3px; }
+.win__btns i {
+  width: 16px; height: 14px; display: inline-flex; align-items: center; justify-content: center;
+  font-style: normal; font-size: 10px; line-height: 1; background: linear-gradient(180deg, #fff, #d9deff); box-shadow: inset 0 0 0 2px var(--ink);
+}
+.scene { position: relative; height: 172px; margin: 0 2px; overflow: hidden; }
+.planet {
+  position: absolute; left: 6px; top: 26px; padding: 0; border: 0; background: none; cursor: pointer;
+  animation: bob 2.4s steps(2) infinite alternate;
+}
+@keyframes bob { from { transform: translateY(2px); } to { transform: translateY(-2px); } }
+.bubble {
+  position: absolute; right: 10px; bottom: 10px; padding: 6px 9px; display: flex; flex-direction: column;
+  font-size: 11px; line-height: 1.5;
+}
+.fly-star {
+  position: absolute; width: 8px; height: 8px; background: #ffe27a; box-shadow: 0 0 0 2px #fff3b0;
+  left: 84px; top: 80px; animation: fly 0.6s steps(8) forwards;
+}
+@keyframes fly {
+  from { transform: translate(220px, -70px); opacity: 1; }
+  80% { opacity: 1; }
+  to { transform: translate(0, 0) scale(0.4); opacity: 0; }
+}
+.cash { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 3px; }
+.cash__label { font-size: 11px; color: var(--ink-2); }
+.cash__value { font-size: 24px; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) {
+  .planet { animation: none; }
+}
+</style>

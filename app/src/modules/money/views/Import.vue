@@ -265,7 +265,7 @@ async function commit() {
 .row :deep(.van-cell__value) { flex: none; margin-left: 8px; }
 .muted { color: var(--van-text-color-3); font-size: 12px; }
 .dim { opacity: 0.5; }
-.plus { color: var(--van-primary-color); }
+.plus { color: var(--income); }
 .ok { color: var(--van-success-color); }
 .warn { color: var(--van-danger-color); }
 </style>

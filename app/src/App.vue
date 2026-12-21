@@ -6,6 +6,7 @@ import { load, store } from './core/store';
 import Settings from './core/views/Settings.vue';
 import Setup from './core/views/Setup.vue';
 import InputBar from './modules/money/components/InputBar.vue';
+import PixelIcon from './modules/money/components/pixel/PixelIcon.vue';
 import TxEditor from './modules/money/components/TxEditor.vue';
 import Assets from './modules/money/views/Assets.vue';
 import History from './modules/money/views/History.vue';
@@ -14,10 +15,10 @@ import Home from './modules/money/views/Home.vue';
 import Stats from './modules/money/views/Stats.vue';
 
 const TABS = [
-  { name: 'home', label: '홈', icon: 'home-o', view: Home },
-  { name: 'history', label: '내역', icon: 'orders-o', view: History },
-  { name: 'stats', label: '통계', icon: 'chart-trending-o', view: Stats },
-  { name: 'assets', label: '자산', icon: 'balance-o', view: Assets },
+  { name: 'home', label: '홈', view: Home },
+  { name: 'history', label: '내역', view: History },
+  { name: 'stats', label: '통계', view: Stats },
+  { name: 'assets', label: '자산', view: Assets },
 ];
 
 const TITLES: Record<string, string> = { settings: '설정', import: '내역 가져오기' };
@@ -40,13 +41,17 @@ onMounted(() => {
     @click-left="back"
   >
     <template #right>
-      <van-loading v-if="store.loading" size="16" />
-      <van-icon v-else-if="tab" name="setting-o" size="20" @click="go('settings')" />
+      <span v-if="store.loading" class="loading-bar" role="status" aria-label="불러오는 중" />
+      <button v-else-if="tab" class="icon-btn" type="button" aria-label="설정" @click="go('settings')"><PixelIcon name="settings" /></button>
     </template>
   </van-nav-bar>
 
   <main :class="{ 'with-input': showInput }">
-    <component :is="tab.view" v-if="tab" />
+    <div v-if="store.loading && !Object.keys(store.tables).length" class="loading win">
+      <div class="win__bar">loading.exe</div>
+      <div class="loading__body">불러오는 중…<span class="loading-bar" /></div>
+    </div>
+    <component :is="tab.view" v-else-if="tab" />
     <Settings v-else-if="page === 'settings'" />
     <Import v-else-if="page === 'import'" />
     <Setup v-else />
@@ -56,12 +61,23 @@ onMounted(() => {
   <TxEditor />
 
   <van-tabbar v-if="tab" :model-value="tab.name" fixed placeholder safe-area-inset-bottom @change="(name: string | number) => go(String(name))">
-    <van-tabbar-item v-for="t in TABS" :key="t.name" :name="t.name" :icon="t.icon">{{ t.label }}</van-tabbar-item>
+    <van-tabbar-item v-for="t in TABS" :key="t.name" :name="t.name">
+      {{ t.label }}
+      <template #icon><PixelIcon :name="t.name" /></template>
+    </van-tabbar-item>
   </van-tabbar>
 </template>
 
 <style>
-body { margin: 0; background: #f7f8fa; font-family: system-ui, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; }
+.icon-btn { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-right: -12px; padding: 0; border: 0; background: none; color: var(--ink); }
+.loading { margin: 24px 16px; }
+.loading__body { padding: 18px 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+/* ▓▓▓░░ 진행 막대: 칸이 하나씩 차오른다 */
+.loading-bar::after { content: '▓░░░░'; color: #8a5cf6; letter-spacing: 2px; animation: fill 1.5s steps(1) infinite; }
+@keyframes fill {
+  0% { content: '▓░░░░'; } 20% { content: '▓▓░░░'; } 40% { content: '▓▓▓░░'; } 60% { content: '▓▓▓▓░'; } 80% { content: '▓▓▓▓▓'; }
+}
+@media (prefers-reduced-motion: reduce) { .loading-bar::after { animation: none; content: '▓▓▓░░'; } }
 main { padding-bottom: 16px; }
 main.with-input { padding-bottom: 72px; }
 </style>

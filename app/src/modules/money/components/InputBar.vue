@@ -73,8 +73,8 @@ async function offerKeyword(d: Draft) {
 <template>
   <form class="input-bar" @submit.prevent="submit">
     <input ref="input" v-model="text" class="input-bar__field" placeholder="점심 12000" enterkeyhint="send" />
-    <van-button native-type="submit" type="primary" size="small" round :disabled="!text.trim()">입력</van-button>
-    <van-button icon="edit" size="small" round plain type="primary" @click="openDirect">직접</van-button>
+    <van-button native-type="submit" type="primary" size="small" :disabled="!text.trim()">입력</van-button>
+    <van-button size="small" @click="openDirect">직접</van-button>
   </form>
   <van-popup :show="draft !== null" position="bottom" round @click-overlay="draft = null">
     <TxForm v-if="draft" :key="JSON.stringify(draft)" :draft="draft" :split="split" :title="title" @save="onSave" @cancel="draft = null" />
@@ -84,7 +84,11 @@ async function offerKeyword(d: Draft) {
 <style scoped>
 .input-bar {
   position: fixed; left: 0; right: 0; bottom: calc(50px + env(safe-area-inset-bottom));
-  display: flex; gap: 8px; padding: 8px 12px; background: #fff; border-top: 1px solid #eee; z-index: 10;
+  display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: var(--paper); border-top: 2px solid var(--ink); z-index: 10;
 }
-.input-bar__field { flex: 1; border: 1px solid #ddd; border-radius: 18px; padding: 6px 14px; font-size: 15px; outline: none; }
+.input-bar__field {
+  flex: 1; min-width: 0; height: 36px; box-sizing: border-box; padding: 0 12px; border: 0; outline: none;
+  font: inherit; font-size: 13px; color: var(--ink); background: #fff; clip-path: var(--px); box-shadow: inset 0 0 0 2px var(--ink);
+}
+.input-bar__field:focus { box-shadow: inset 0 0 0 2px var(--pink-dark); }
 </style>

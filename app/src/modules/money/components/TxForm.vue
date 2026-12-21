@@ -208,15 +208,15 @@ function submit() {
 .tx-form { padding: 16px 0 24px; max-height: 85vh; overflow-y: auto; }
 .tx-form__title { font-weight: 600; font-size: 16px; padding: 0 16px 12px; }
 .types { display: flex; gap: 6px; padding: 0 16px 12px; }
-.types__btn { flex: 1; padding: 8px 0; border: 1px solid #ddd; border-radius: 8px; background: #fff; font: inherit; font-size: 14px; color: var(--van-text-color-2); }
-.types__btn.on { border-color: var(--van-primary-color); background: var(--van-primary-color); color: #fff; font-weight: 600; }
-.amount { display: flex; align-items: baseline; gap: 6px; margin: 0 16px 12px; padding: 10px 14px; background: #fff; border-radius: 8px; }
+.types__btn { flex: 1; padding: 8px 0; border: 0; clip-path: var(--px); box-shadow: inset 0 0 0 2px var(--ink); background: #fff; font: inherit; font-size: 14px; color: var(--van-text-color-2); }
+.types__btn.on { background: linear-gradient(180deg, #a8f0e4, var(--mint)); box-shadow: inset 0 0 0 2px var(--ink), inset 0 -3px 0 #34a99b; color: var(--ink); font-weight: 700; }
+.amount { display: flex; align-items: baseline; gap: 6px; margin: 0 16px 12px; padding: 10px 14px; background: #fff; clip-path: var(--px); box-shadow: inset 0 0 0 2px var(--ink); }
 .amount__label { color: var(--van-text-color-2); font-size: 13px; white-space: nowrap; }
 .amount__input { flex: 1; min-width: 0; border: 0; outline: none; text-align: right; font-size: 26px; font-weight: 700; background: transparent; }
 .amount__won { font-size: 16px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; }
-.chip { padding: 6px 10px; border: 1px solid #ddd; border-radius: 16px; background: #fff; font: inherit; font-size: 13px; }
-.chip.on { border-color: var(--van-primary-color); color: var(--van-primary-color); background: #ecf5ff; font-weight: 600; }
+.chip { padding: 6px 10px; border: 0; clip-path: var(--px); box-shadow: inset 0 0 0 2px var(--line); background: #fff; color: var(--ink); font: inherit; font-size: 13px; }
+.chip.on { box-shadow: inset 0 0 0 2px var(--ink); background: linear-gradient(180deg, #a8f0e4, var(--mint)); font-weight: 700; }
 .split { margin-top: 12px; }
 .split__row { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid #f2f2f2; font-size: 14px; }
 .split__name { flex: 1; min-width: 0; border: 0; outline: none; font: inherit; }

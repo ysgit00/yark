@@ -40,7 +40,7 @@ const amountClass = (tx: Transaction) =>
 </script>
 
 <template>
-  <van-empty v-if="items.length === 0" description="내역이 없습니다" image-size="80" />
+  <div v-if="items.length === 0" class="empty px-box">아직 기록이 없어요<span class="blink">_</span></div>
   <van-cell-group v-else inset>
     <van-swipe-cell v-for="tx in items" :key="tx.id" :disabled="!swipe">
       <van-cell :title="title(tx)" :label="sub(tx)" center clickable @click="emit('edit', tx)">
@@ -56,10 +56,11 @@ const amountClass = (tx: Transaction) =>
 </template>
 
 <style scoped>
+.empty { margin: 0 16px; padding: 28px 14px; text-align: center; font-size: 13px; color: var(--ink-2); }
 .icon { font-size: 20px; margin-right: 12px; width: 24px; text-align: center; }
 .amount { font-weight: 600; color: var(--van-text-color); white-space: nowrap; }
 .amount.minus { color: var(--van-text-color); }
-.amount.plus { color: #1f9d55; }
+.amount.plus { color: var(--income); }
 .swipe-btn { height: 100%; border: 0; }
 /* 숨겨진 밀기 버튼이 소수점 픽셀로 1px 비치는 것 방지 */
 :deep(.van-swipe-cell__right) { transform: translate3d(calc(100% + 2px), 0, 0); }

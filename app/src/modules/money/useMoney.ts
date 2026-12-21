@@ -7,6 +7,7 @@ import { todayKST } from './domain/dates';
 import type { ParseContext, Draft } from './domain/parser';
 import { nameFromDesc, settlementStatuses } from './domain/settlement';
 import { cardPaymentSuggestions, recurringSuggestions } from './domain/suggestions';
+import { planetState } from './domain/planet';
 import { availableCash, cardStatuses } from './domain/summary';
 import { isCard, isDebt, type Account, type CardCycle, type Category, type Instrument, type Recurring, type Settlement, type Transaction } from './domain/types';
 
@@ -39,6 +40,7 @@ export const balanceMap = computed(() => balances(transactions.value, today.valu
 export const cards = computed(() => cardStatuses(accounts.value, cycles.value, transactions.value, today.value));
 export const cash = computed(() => availableCash(accounts.value, cards.value, transactions.value, today.value));
 
+export const planet = computed(() => planetState(accounts.value, categories.value, transactions.value, today.value));
 export const suggestions = computed(() => [
   ...cardPaymentSuggestions(cards.value, today.value),
   ...recurringSuggestions(recurringRules.value, transactions.value, today.value, settings.value.startDate ?? '0000-00-00'),
@@ -70,7 +72,11 @@ export function emptyDraft(partial: Partial<Draft> = {}): Draft {
   };
 }
 
+/** 거래를 저장할 때마다 늘어난다 (홈의 저장 연출) */
+export const savedCount = ref(0);
+
 export function saveTransaction(draft: Draft, id?: string) {
+  savedCount.value++;
   const existing = id ? transactions.value.find((t) => t.id === id) : undefined;
   const tx = { ...draft, id: id ?? uuid(), createdAt: existing?.createdAt ?? new Date().toISOString() };
   return save('transactions', [tx]);
