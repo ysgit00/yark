@@ -160,7 +160,20 @@ export const TABLES: Record<string, TableDef> = {
       { key: 'originalId', label: '원거래', type: 'ref', ref: 'transactions' },
       { key: 'recurringId', label: '정기 지출', type: 'ref', ref: 'recurring' },
       { key: 'importKey', label: '가져온 행', type: 'text' },
+      { key: 'settlementId', label: '정산 대상', type: 'ref', ref: 'settlements' },
       { key: 'createdAt', label: '생성', type: 'text', default: '' },
+    ],
+  },
+  settlements: {
+    name: 'settlements',
+    label: '정산',
+    managed: false,
+    title: (r) => r.name ?? '',
+    fields: [
+      { key: 'txId', label: '원거래', type: 'ref', ref: 'transactions' },
+      { key: 'name', label: '이름', type: 'text' },
+      { key: 'amount', label: '받을 금액', type: 'number', default: 0 },
+      { key: 'closed', label: '끝냄', type: 'boolean', default: false },
     ],
   },
 };

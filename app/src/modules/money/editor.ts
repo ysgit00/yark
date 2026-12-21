@@ -4,7 +4,7 @@ import { shallowRef } from 'vue';
 import { remove } from '../../core/store';
 import type { Draft } from './domain/parser';
 import type { Transaction } from './domain/types';
-import { saveTransaction, today } from './useMoney';
+import { commitTransaction, settlements, today, type SplitRow } from './useMoney';
 
 export interface Editing {
   draft: Draft;
@@ -25,16 +25,20 @@ export const openRefund = (tx: Transaction) =>
     title: '환불·취소 (금액 확인)',
   });
 
-export async function submitEditing(draft: Draft) {
+export async function submitEditing(draft: Draft, split?: SplitRow[] | null) {
   const current = editing.value;
   editing.value = null;
   if (!current) return;
-  await saveTransaction(draft, current.id);
+  await commitTransaction(draft, current.id, split);
   await current.after?.();
   showToast('저장했어요');
 }
 
 export async function removeTx(tx: Transaction) {
   const ok = await showConfirmDialog({ message: '이 거래를 삭제할까요?' }).then(() => true, () => false);
-  if (ok) await remove('transactions', [tx.id]);
+  if (!ok) return;
+  await remove('transactions', [tx.id]);
+  // 이 결제를 나눠 낼 사람들도 지운다 (이미 받은 돈 거래는 남는다)
+  const own = settlements.value.filter((s) => s.txId === tx.id).map((s) => s.id);
+  if (own.length) await remove('settlements', own);
 }

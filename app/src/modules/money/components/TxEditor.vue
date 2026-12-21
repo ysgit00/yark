@@ -10,6 +10,7 @@ import TxForm from './TxForm.vue';
       :key="JSON.stringify(editing.draft) + (editing.id ?? '')"
       :draft="editing.draft"
       :title="editing.title"
+      :tx-id="editing.id"
       @save="submitEditing"
       @cancel="editing = null"
     />

@@ -1,59 +1,153 @@
 <script setup lang="ts">
-// 거래 입력·수정 폼. 채팅 파싱 결과, 제안 카드, 내역 수정이 모두 이 폼을 거친다.
-import { computed, reactive, ref } from 'vue';
+// 거래 입력·수정 폼. 직접 입력, 채팅 파싱 결과 확인, 제안 카드, 내역 수정, 가져오기 수정이 모두 이 폼을 거친다.
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import type { Draft } from '../domain/parser';
-import { accounts, categories, instruments, isCardAccount, isDebtAccount } from '../useMoney';
+import { linkToSettlement, settlementLabel, splitEvenly } from '../domain/settlement';
+import { formatWon } from '../format';
+import {
+  accounts, categories, instruments, isCardAccount, isDebtAccount, openSettlements, settlementStatusList, settlements,
+  type SplitRow,
+} from '../useMoney';
 
-const props = defineProps<{ draft: Draft; title?: string }>();
-const emit = defineEmits<{ save: [draft: Draft]; cancel: [] }>();
+const props = withDefaults(
+  defineProps<{
+    draft: Draft;
+    title?: string;
+    /** 수정 중인 거래 id (기존 정산 대상을 불러온다) */
+    txId?: string;
+    /** 채팅에서 'N명'으로 시작한 정산 인원 */
+    split?: number;
+    /** 가져오기에서는 정산 나누기를 숨긴다 (들어온 돈 연결은 된다) */
+    allowSplit?: boolean;
+  }>(),
+  { allowSplit: true },
+);
+const emit = defineEmits<{ save: [draft: Draft, split: SplitRow[] | null | undefined]; cancel: [] }>();
 
-// 카드의 개시 잔액은 저장값이 음수(갚을 돈)지만 입력은 양수로 받는다
+// 카드·대출의 개시 잔액은 저장값이 음수(갚을 돈)지만 입력은 양수로 받는다
 const flip = (d: Draft) => d.type === 'opening' && isDebtAccount(d.accountId);
-const form = reactive<Draft>({ ...props.draft });
-const initial = flip(props.draft) ? -props.draft.amount : props.draft.amount;
+// 정산으로 받은 돈(음수 지출)은 '수입 + 정산 연결'로 보여 준다
+const linkedIn = !!props.draft.settlementId && props.draft.type === 'expense' && props.draft.amount < 0;
+const form = reactive<Draft>({ ...props.draft, ...(linkedIn && { type: 'income' as const }) });
+const initial = flip(props.draft) || linkedIn ? -props.draft.amount : props.draft.amount;
 const amount = ref(initial ? String(initial) : ''); // 0이면 비워 두고 바로 입력
+const value = computed(() => Math.round(Number(amount.value)) || 0);
 
-const TYPES = [
+const TYPES = computed(() => [
   ['expense', '지출'],
   ['income', '수입'],
   ['transfer', '이체'],
-  ['opening', '개시 잔액'],
-] as const;
+  ...(props.draft.type === 'opening' ? [['opening', '개시 잔액'] as const] : []),
+] as const);
 
 const activeAccounts = computed(() => accounts.value.filter((a) => !a.archived || a.id === form.accountId));
 const kindCategories = computed(() =>
   categories.value.filter((c) => c.kind === (form.type === 'income' ? 'income' : 'expense') && (!c.archived || c.id === form.categoryId)),
 );
-const hasCategory = computed(() => form.type === 'expense' || form.type === 'income');
-const amountLabel = computed(() =>
-  flip(form) ? '갚을 금액' : '금액',
+const hasCategory = computed(() => (form.type === 'expense' || form.type === 'income') && !linkId.value);
+const amountLabel = computed(() => (flip(form) ? '갚을 금액' : form.type === 'income' ? '받은 금액' : '금액'));
+
+// 수입·지출 유형이 바뀌면 그 유형의 카테고리로
+watch(() => form.type, () => {
+  if (hasCategory.value && !kindCategories.value.some((c) => c.id === form.categoryId)) form.categoryId = kindCategories.value[0]?.id ?? null;
+});
+
+// ── 정산 연결: 받은 돈(수입) 또는 돌려준 돈(지출)을 어느 사람 몫으로 ──
+const linkId = ref<string | null>(props.draft.settlementId ?? null);
+const linkOptions = computed(() => {
+  const list = settlementStatusList.value.filter((s) => s.original && (openSettlements.value.includes(s) || s.settlement.id === linkId.value));
+  return list.map((s) => ({
+    id: s.settlement.id,
+    label: `${settlementLabel(s.settlement, settlements.value)} · ${s.original!.memo ?? ''} · 남은 ${formatWon(s.remaining)}`,
+  }));
+});
+const showLink = computed(() => (form.type === 'income' || form.type === 'expense') && linkOptions.value.length > 0 && !splitOn.value);
+
+// ── 정산 나누기: 내가 결제한 것을 여럿이 나눠 낼 때 ──
+const existing = props.txId ? settlements.value.filter((s) => s.txId === props.txId) : [];
+const splitOn = ref(existing.length > 0 || (props.split ?? 0) >= 2);
+const people = ref(existing.length ? existing.length + 1 : Math.max(2, props.split ?? 2));
+const others = reactive<{ id?: string; name: string; amount: string }[]>(
+  existing.map((s) => ({ id: s.id, name: s.name ?? '', amount: String(s.amount) })),
 );
+let amountsTouched = existing.length > 0;
+const showSplit = computed(() => props.allowSplit && form.type === 'expense' && !linkId.value && value.value > 0);
+const myShare = computed(() => value.value - others.reduce((sum, o) => sum + (Number(o.amount) || 0), 0));
+
+function resplit() {
+  const shares = splitEvenly(value.value, people.value);
+  while (others.length < shares.length) others.push({ name: '', amount: '' });
+  others.splice(shares.length);
+  if (!amountsTouched) shares.forEach((v, i) => (others[i]!.amount = String(v)));
+}
+watch([people, value, splitOn], () => splitOn.value && resplit(), { immediate: true });
+function evenly() {
+  amountsTouched = false;
+  resplit();
+}
+
+// 금액이 비어 있으면 열리자마자 숫자 키패드
+const amountInput = ref<HTMLInputElement>();
+onMounted(() => !amount.value && nextTick(() => amountInput.value?.focus()));
 
 function submit() {
-  const value = Math.round(Number(amount.value));
-  if (!value || !form.accountId) return;
+  if (!value.value || !form.accountId) return;
   if (form.type === 'transfer' && (!form.toAccountId || form.toAccountId === form.accountId)) return;
-  const out: Draft = {
+  let out: Draft = {
     ...form,
-    amount: flip(form) ? -Math.abs(value) : value,
-    categoryId: hasCategory.value ? form.categoryId : null,
+    amount: flip(form) ? -Math.abs(value.value) : value.value,
+    categoryId: form.type === 'expense' || form.type === 'income' ? form.categoryId : null,
     toAccountId: form.type === 'transfer' ? form.toAccountId : null,
+    instrumentId: form.type === 'expense' ? form.instrumentId : null,
     memo: form.memo?.trim() || null,
     billingMonth: form.billingMonth || null,
+    settlementId: null,
+    // 정산 연결을 풀면 원거래 연결도 푼다
+    originalId: props.draft.settlementId ? null : form.originalId,
   };
-  emit('save', out);
+  const status = showLink.value && linkId.value ? settlementStatusList.value.find((s) => s.settlement.id === linkId.value) : undefined;
+  if (status) out = linkToSettlement(out, status, form.type === 'income' ? value.value : -value.value);
+
+  let split: SplitRow[] | null | undefined;
+  if (showSplit.value && splitOn.value) {
+    split = others.map((o) => ({ id: o.id, name: o.name.trim() || null, amount: Math.round(Number(o.amount)) || 0 }));
+  } else if (props.allowSplit && existing.length) split = null;
+  emit('save', out, split);
 }
 </script>
 
 <template>
   <div class="tx-form">
     <div class="tx-form__title">{{ title ?? '거래' }}</div>
-    <van-radio-group v-model="form.type" direction="horizontal" class="tx-form__types">
-      <van-radio v-for="[value, label] in TYPES" :key="value" :name="value">{{ label }}</van-radio>
-    </van-radio-group>
+    <div class="types">
+      <button
+        v-for="[v, label] in TYPES" :key="v" type="button" class="types__btn" :class="{ on: form.type === v }"
+        @click="form.type = v"
+      >{{ label }}</button>
+    </div>
+
+    <label class="amount">
+      <span class="amount__label">{{ amountLabel }}</span>
+      <input ref="amountInput" v-model="amount" class="amount__input" inputmode="numeric" pattern="[0-9]*" placeholder="0" />
+      <span class="amount__won">원</span>
+    </label>
+
+    <div v-if="hasCategory" class="chips">
+      <button
+        v-for="c in kindCategories" :key="c.id" type="button" class="chip" :class="{ on: form.categoryId === c.id }"
+        @click="form.categoryId = c.id"
+      >{{ c.icon }} {{ c.name }}</button>
+    </div>
 
     <van-cell-group inset>
-      <van-field v-model="amount" type="number" :label="amountLabel" placeholder="0" input-align="right" />
+      <van-field v-if="showLink" label="정산">
+        <template #input>
+          <select v-model="linkId" class="native">
+            <option :value="null">연결 안 함</option>
+            <option v-for="o in linkOptions" :key="o.id" :value="o.id">{{ o.label }}</option>
+          </select>
+        </template>
+      </van-field>
       <van-field label="날짜">
         <template #input><input v-model="form.date" type="date" class="native" /></template>
       </van-field>
@@ -72,14 +166,6 @@ function submit() {
           </select>
         </template>
       </van-field>
-      <van-field v-if="hasCategory" label="카테고리">
-        <template #input>
-          <select v-model="form.categoryId" class="native">
-            <option :value="null">없음</option>
-            <option v-for="c in kindCategories" :key="c.id" :value="c.id">{{ c.icon }} {{ c.name }}</option>
-          </select>
-        </template>
-      </van-field>
       <van-field v-if="form.type === 'expense'" label="결제수단">
         <template #input>
           <select v-model="form.instrumentId" class="native">
@@ -92,6 +178,23 @@ function submit() {
       <van-field v-if="isCardAccount(form.accountId)" label="청구월 지정">
         <template #input><input v-model="form.billingMonth" type="month" class="native" /></template>
       </van-field>
+      <van-cell v-if="showSplit" title="정산 필요" label="나눠 내기로 한 결제">
+        <template #right-icon><van-switch v-model="splitOn" size="20" /></template>
+      </van-cell>
+    </van-cell-group>
+
+    <van-cell-group v-if="showSplit && splitOn" inset class="split">
+      <van-cell title="인원 (나 포함)">
+        <template #value><van-stepper v-model="people" min="2" max="20" integer /></template>
+      </van-cell>
+      <div v-for="(o, i) in others" :key="i" class="split__row">
+        <input v-model="o.name" class="split__name" :placeholder="`${i + 1}번 (이름 선택)`" />
+        <input v-model="o.amount" class="split__amount" inputmode="numeric" @input="amountsTouched = true" />
+        <span>원</span>
+      </div>
+      <van-cell title="내 몫" :value="formatWon(myShare)">
+        <template #label><span class="link" @click="evenly">1/N로 다시 나누기</span></template>
+      </van-cell>
     </van-cell-group>
 
     <div class="tx-form__actions">
@@ -102,9 +205,23 @@ function submit() {
 </template>
 
 <style scoped>
-.tx-form { padding: 16px 0 24px; }
+.tx-form { padding: 16px 0 24px; max-height: 85vh; overflow-y: auto; }
 .tx-form__title { font-weight: 600; font-size: 16px; padding: 0 16px 12px; }
-.tx-form__types { padding: 0 16px 12px; gap: 8px 0; flex-wrap: wrap; }
+.types { display: flex; gap: 6px; padding: 0 16px 12px; }
+.types__btn { flex: 1; padding: 8px 0; border: 1px solid #ddd; border-radius: 8px; background: #fff; font: inherit; font-size: 14px; color: var(--van-text-color-2); }
+.types__btn.on { border-color: var(--van-primary-color); background: var(--van-primary-color); color: #fff; font-weight: 600; }
+.amount { display: flex; align-items: baseline; gap: 6px; margin: 0 16px 12px; padding: 10px 14px; background: #fff; border-radius: 8px; }
+.amount__label { color: var(--van-text-color-2); font-size: 13px; white-space: nowrap; }
+.amount__input { flex: 1; min-width: 0; border: 0; outline: none; text-align: right; font-size: 26px; font-weight: 700; background: transparent; }
+.amount__won { font-size: 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; }
+.chip { padding: 6px 10px; border: 1px solid #ddd; border-radius: 16px; background: #fff; font: inherit; font-size: 13px; }
+.chip.on { border-color: var(--van-primary-color); color: var(--van-primary-color); background: #ecf5ff; font-weight: 600; }
+.split { margin-top: 12px; }
+.split__row { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid #f2f2f2; font-size: 14px; }
+.split__name { flex: 1; min-width: 0; border: 0; outline: none; font: inherit; }
+.split__amount { width: 96px; border: 0; outline: none; font: inherit; text-align: right; }
+.link { color: var(--van-primary-color); }
 .tx-form__actions { display: flex; gap: 12px; padding: 16px; }
 .native { width: 100%; border: 0; background: transparent; font: inherit; color: inherit; text-align: right; }
 </style>

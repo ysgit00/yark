@@ -1,4 +1,5 @@
 // 테스트용 가짜 계좌 구성 (scripts/seed.data.example.json과 비슷함)
+import type { Draft } from './parser';
 import type { Account, CardCycle, Category, Instrument, Recurring, Transaction } from './types';
 
 const account = (id: string, name: string, type: Account['type'], aliases: string[], linked: string | null = null): Account => ({
@@ -50,5 +51,12 @@ export function recurring(partial: Partial<Recurring> = {}): Recurring {
   return {
     id: 'rTransit', name: '교통비', amount: null, dayOfMonth: 'end', accountId: 'transit', instrumentId: null,
     categoryId: 'transport', memo: null, active: true, skippedMonths: [], ...partial,
+  };
+}
+
+export function emptyDraftFixture(partial: Partial<Draft> = {}): Draft {
+  return {
+    date: '2027-01-10', type: 'expense', amount: 0, categoryId: null, accountId: 'bankA', toAccountId: null, instrumentId: null,
+    memo: null, billingMonth: null, originalId: null, recurringId: null, ...partial,
   };
 }

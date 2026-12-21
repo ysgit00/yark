@@ -7,6 +7,7 @@
 //   이체 100000 A B       이체, A은행 → B은행
 //   충전 50000 네페        이체, 충전계좌 → 네이버페이 머니
 //   취소 12000 C 점심      환불 (음수 지출)
+//   훠궈 98300 정산 2명  지출 + 나 포함 2명이 나눠 낼 정산 ('정산'은 생략 가능)
 
 import { addDays, addMonths, dayOf, monthOf } from './dates';
 import type { Account, Category, Instrument, Transaction } from './types';
@@ -21,7 +22,9 @@ export interface ParseContext {
 }
 
 export type Draft = Omit<Transaction, 'id' | 'createdAt'>;
-export type ParseResult = { ok: true; draft: Draft; keyword: string | null } | { ok: false; error: string };
+export type ParseResult =
+  | { ok: true; draft: Draft; keyword: string | null; /** 나 포함 정산 인원 */ split?: number }
+  | { ok: false; error: string };
 
 const OPS = { 이체: 'transfer', 충전: 'charge', 취소: 'refund', 환불: 'refund', 수입: 'income' } as const;
 type Op = (typeof OPS)[keyof typeof OPS];
@@ -90,9 +93,15 @@ export function parse(input: string, ctx: ParseContext): ParseResult {
   let op: Op | null = null;
   const accounts: Account[] = [];
   let instrument: Instrument | null = null;
+  let split: number | null = null;
   const words: string[] = [];
 
   for (const token of tokens) {
+    const people = /^(\d{1,2})명$/.exec(token);
+    if (split === null && people && Number(people[1]) >= 2) {
+      split = Number(people[1]);
+      continue;
+    }
     if (amount === null && (amount = parseAmount(token)) !== null) continue;
     if (date === null && (date = parseDate(token, ctx.today)) !== null) continue;
     if (op === null && token in OPS) {
@@ -114,7 +123,7 @@ export function parse(input: string, ctx: ParseContext): ParseResult {
 
   if (amount === null) return { ok: false, error: '금액을 찾지 못했어요' };
 
-  const memo = words.join(' ') || null;
+  const memo = (split !== null ? words.filter((w) => w !== '정산') : words).join(' ') || null;
   const base = {
     date: date ?? ctx.today,
     amount,
@@ -154,6 +163,7 @@ export function parse(input: string, ctx: ParseContext): ParseResult {
     ok: true,
     keyword: matched?.keyword ?? null,
     draft: { ...base, type: 'expense', amount: op === 'refund' ? -amount : amount, accountId, categoryId },
+    ...(split !== null && op !== 'refund' && { split }),
   };
 }
 

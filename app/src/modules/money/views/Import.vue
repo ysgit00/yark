@@ -6,11 +6,12 @@ import { go } from '../../../core/router';
 import { rows, save, uuid } from '../../../core/store';
 import { balanceGap, buildCandidates, openingFromStatement, type Candidate, type ImportRule } from '../domain/importer';
 import type { Draft } from '../domain/parser';
+import { linkToSettlement, nameFromDesc, settlementLabel, suggestForRows } from '../domain/settlement';
 import { parseStatement, type StatementRow } from '../domain/statement';
-import type { Transaction } from '../domain/types';
+import { isCard, type Transaction } from '../domain/types';
 import TxForm from '../components/TxForm.vue';
 import { formatDate, formatWon } from '../format';
-import { accountById, accounts, categories, categoryById, instruments, settings, transactions } from '../useMoney';
+import { accountById, accounts, categories, categoryById, instruments, settings, settlements, transactions } from '../useMoney';
 
 const STATUS: Record<Candidate['status'], string> = { new: '새 거래', amend: '금액 수정', duplicate: '중복', before_start: '시작일 전', ignored: '제외' };
 
@@ -35,9 +36,27 @@ const context = computed(() => ({
   defaultExpenseCategoryId: settings.value.defaultExpenseCategoryId ?? null,
 }));
 
+// 들어온 돈(은행·페이 내역)이 정산 대기 중인 사람 몫이면 원결제의 환불로 연결해서 보여 준다 (눌러서 풀 수 있음)
+const withSettlements = (list: Candidate[]): Candidate[] => {
+  const source = accountById(sourceId.value);
+  if (!source || isCard(source)) return list;
+  const targets = list.filter((c) => c.status === 'new' && !edits.has(c.importKey) && (c.draft.type === 'income' || c.draft.type === 'expense'));
+  const matches = suggestForRows(targets.map((c) => ({ date: c.row.date, amount: c.row.amount, text: c.row.desc })), settlements.value, transactions.value);
+  const byKey = new Map(targets.map((c, i) => [c.importKey, matches[i]]));
+  return list.map((c) => {
+    const m = byKey.get(c.importKey);
+    if (!m) return c;
+    return {
+      ...c,
+      draft: linkToSettlement(c.draft, m, c.row.amount),
+      reason: `정산 · ${settlementLabel(m.settlement, settlements.value)} · ${m.original?.memo ?? ''}`,
+    };
+  });
+};
+
 const candidates = computed(() =>
   parsed.value
-    ? buildCandidates(parsed.value.rows, context.value).map((c) => ({ ...c, draft: edits.get(c.importKey) ?? c.draft }))
+    ? withSettlements(buildCandidates(parsed.value.rows, context.value)).map((c) => ({ ...c, draft: edits.get(c.importKey) ?? c.draft }))
     : [],
 );
 const isPicked = (c: Candidate) => picked.get(c.importKey) ?? (c.status === 'new' || c.status === 'amend');
@@ -88,6 +107,7 @@ function label(c: Candidate) {
     return `이체 ${d.accountId === sourceId.value ? '→' : '←'} ${accountById(other)?.name ?? '?'}`;
   }
   const cat = categoryById(d.categoryId);
+  if (d.settlementId) return `정산 ${d.amount < 0 ? '받음' : '돌려줌'}${cat ? ` · ${cat.icon} ${cat.name}` : ''}`;
   return `${d.type === 'income' ? '수입' : d.amount < 0 ? '환불' : '지출'}${cat ? ` · ${cat.icon} ${cat.name}` : ''}`;
 }
 
@@ -137,6 +157,14 @@ async function commit() {
   );
   if (addOpening) txs.unshift(openingTx());
   await save('transactions', txs);
+  // 이름 없이 기다리던 정산 대상은 입금 내역의 이름으로 채운다
+  const named = new Map<string, string>();
+  for (const c of list) {
+    const target = settlements.value.find((s) => s.id === c.draft.settlementId);
+    const name = target && !target.name ? nameFromDesc(c.row.desc) : null;
+    if (target && name && !named.has(target.id)) named.set(target.id, name);
+  }
+  if (named.size) await save('settlements', settlements.value.filter((s) => named.has(s.id)).map((s) => ({ ...s, name: named.get(s.id)! })));
   showToast(`${txs.length}건 저장했어요`);
   reset();
   go('history');
@@ -218,7 +246,7 @@ async function commit() {
   </van-dialog>
 
   <van-popup :show="editingCandidate !== undefined" position="bottom" round @click-overlay="editingKey = null">
-    <TxForm
+    <TxForm :allow-split="false"
       v-if="editingCandidate"
       :key="editingCandidate.importKey"
       :draft="editingCandidate.draft"

@@ -32,6 +32,14 @@ describe('금액·날짜 토큰', () => {
 });
 
 describe('parse', () => {
+  it('N명은 나 포함 정산 인원, 정산이라는 말은 메모에서 뺀다', () => {
+    const r = parse('훠궈 98300 정산 2명', ctx);
+    expect(r).toMatchObject({ ok: true, split: 2, draft: { type: 'expense', amount: 98300, memo: '훠궈' } });
+    const plain = parse('홍길동 정산 49150', ctx);
+    expect(plain.ok && plain.split).toBeFalsy();
+    expect(plain.ok && plain.draft.memo).toBe('홍길동 정산');
+  });
+
   it('기본: 내용 금액 계좌', () => {
     expect(draft('점심 12000 C')).toMatchObject({
       type: 'expense', amount: 12000, accountId: 'cardC', categoryId: 'food', memo: '점심', date: '2027-01-15', instrumentId: null,

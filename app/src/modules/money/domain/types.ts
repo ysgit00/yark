@@ -68,7 +68,21 @@ export interface Transaction {
   recurringId: string | null;
   /** 내역 가져오기로 만든 거래: 원문 행 식별자 (같은 행을 다시 가져오지 않게) */
   importKey?: string | null;
+  /** 정산으로 받은 돈(음수 지출)·돌려준 돈(양수 지출)이 누구 몫인지 */
+  settlementId?: string | null;
   createdAt: string;
+}
+
+/** 결제 한 건을 여럿이 나눌 때 한 사람 몫. 받은 금액·남은 금액은 settlementId로 연결된 거래에서 계산한다 */
+export interface Settlement {
+  id: string;
+  /** 내가 결제한 원거래 */
+  txId: string;
+  /** 비워 두면 돈을 받아 연결할 때 입금 내역의 이름으로 채운다 */
+  name: string | null;
+  amount: number;
+  /** 덜 받았어도 끝낸 것 */
+  closed: boolean;
 }
 
 export interface Recurring {

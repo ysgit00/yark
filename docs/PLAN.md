@@ -55,11 +55,12 @@ Google Sheets = DB  (+ 주간 백업 트리거)
 
 | 시트 | 칸 |
 |---|---|
-| `accounts` | id, name, type(`bank`/`deposit`/`savings`/`credit_card`/`postpaid`/`brokerage`), aliases(쉼표 구분), linkedAccountId(카드 결제계좌 또는 페이머니 충전계좌), maturityDate, sortOrder, archived |
+| `accounts` | id, name, type(`bank`/`deposit`/`savings`/`credit_card`/`postpaid`/`brokerage`/`loan`/`other`), aliases(쉼표 구분), linkedAccountId(카드 결제계좌 또는 페이머니 충전계좌), maturityDate, sortOrder, archived |
 | `instruments` | id, name, kind(`check_card`/`easy_pay`), accountId(기본 출금 계좌), aliases, sortOrder, archived |
 | `card_cycles` | id, accountId, fromBillingMonth(`2027-01`), payDay, cutoffMonthOffset(-1=전월), cutoffDay(숫자 또는 `end`) |
 | `categories` | id, kind(`expense`/`income`), name, icon, keywords(쉼표 구분), monthlyBudget, sortOrder, archived |
-| `transactions` | id, date, type(`expense`/`income`/`transfer`/`opening`/`adjust`), amount, categoryId, accountId, toAccountId, instrumentId, memo, billingMonth(직접 지정할 때만), originalId(환불 원거래), recurringId, importKey(가져온 내역 행), createdAt |
+| `transactions` | id, date, type(`expense`/`income`/`transfer`/`opening`/`adjust`), amount, categoryId, accountId, toAccountId, instrumentId, memo, billingMonth(직접 지정할 때만), originalId(환불 원거래), recurringId, importKey(가져온 내역 행), settlementId(정산 대상), createdAt |
+| `settlements` | id, txId(내가 결제한 원거래), name(비우면 입금 내역 이름으로 채움), amount(받을 금액), closed(덜 받고 끝냄) |
 | `recurring` | id, name, amount(비우면 입력 시 물어봄), dayOfMonth(숫자 또는 `end`), accountId, instrumentId, categoryId, memo, active, skippedMonths(쉼표 구분) |
 | `import_rules` | id, pattern(구분·내용에 포함된 글자), type(`expense`/`income`/`transfer`/`ignore`), accountId(이체 상대), categoryId, sortOrder |
 | `settings` | id(설정 키), value — `startDate`, `defaultAccountId`, `defaultExpenseCategoryId` |
@@ -91,6 +92,13 @@ Google Sheets = DB  (+ 주간 백업 트리거)
 
 ### 환불
 - 같은 계좌·카테고리로 **음수 금액 `expense`**, `originalId`로 원거래 연결. 통계와 청구액에서 자연히 빠짐
+
+### 정산 (나눠 낼 결제)
+- 결제할 때 [정산 필요] → 나 포함 인원 → 다른 사람 몫이 1/N(내림, 나머지는 내 몫)으로 채워짐. 이름은 선택, 금액은 고칠 수 있음. 채팅: `훠궈 98300 2명`
+- 받은 돈 = 원거래 카테고리의 환불(음수 지출) + `settlementId`. 돌려준 잔돈 = 같은 사람의 양수 지출. 받은·남은·더 받은 금액은 계산
+- 연결 추천(채팅 수입, 은행·페이 내역 가져오기): ① 내용에 이름 ② 남은 금액과 같음 ③ 10% 안이고 후보가 하나. 원거래 후 60일 안, 끝낸 정산 제외. 연결 후 이름이 비어 있으면 입금 내역의 이름으로 채움
+- 통계는 실제로 받은 돈 기준. 홈에 '받을 돈'(사람별 남은 금액, [끝내기])
+- 내가 보낼 돈은 추적하지 않음 (보낼 때 해당 카테고리 지출)
 
 ### 제안 카드 (홈) — 규칙 두 가지로 통일
 1. **카드 대금**: 신용카드·후불 계좌의 결제일이 지났는데 그 청구월이 다 차감되지 않았으면 → "C카드 1/15 대금 ○○원 이체 등록" (금액 = 남은 청구액, 출금 = linkedAccountId)
@@ -153,8 +161,8 @@ Google Sheets = DB  (+ 주간 백업 트리거)
 
 ## 화면
 **하단 탭 4개 + 항상 떠 있는 입력창**
-- **입력창** (홈·내역 화면 하단에 고정) — `점심 12000 C` 입력 → 결과 카드(카테고리·계좌·수단·날짜 칩 수정) → 저장. 카테고리를 고치면 "이 단어를 ○○에 추가할까요?"로 키워드 학습
-- 🏠 **홈** — 가용 현금, 이번 달 지출/예산, 카드 결제 예정(이번 달·다음 달), 제안 카드, 최근 내역
+- **입력창** (홈·내역 화면 하단에 고정) — [직접]: 일반 가계부식 빈 폼(유형 탭, 큰 금액, 카테고리 버튼, 마지막에 쓴 계좌·수단). 채팅: `점심 12000 C` 입력 → 결과 카드(카테고리·계좌·수단·날짜 칩 수정) → 저장. 카테고리를 고치면 "이 단어를 ○○에 추가할까요?"로 키워드 학습
+- 🏠 **홈** — 가용 현금, 이번 달 지출/예산, 카드 결제 예정(이번 달·다음 달), 받을 돈(정산), 제안 카드, 최근 내역
 - 📋 **내역** — 월별 목록, 계좌·카테고리 필터, 스와이프 수정·삭제·환불
 - 🏦 **자산** — 계좌별 잔액, 순자산, 카드 결제 예정, 실제 잔액 맞추기, [+ 계좌]
 - 📊 **통계** — 카테고리 도넛, 월별 지출 추이 (MVP 이후)
@@ -186,12 +194,13 @@ yark/
    - 앱이 준비되기 전 거래는 시트에 직접 입력 (날짜는 문자열로)
 
 4. ✅ 내역 가져오기 (붙여넣기 → 분류·중복 확인 → 저장, 가져오기 규칙)
+5. ✅ 직접 입력 폼, 사람별 정산
 
 **이후 (필요해지면 순서대로)**
-5. 할부
-6. 통계
-7. 주식: 매매 기록(`trades`) + GOOGLEFINANCE 시세 트리거, 순자산 추이
-8. 보류 목록: Gmail 첨부 자동 가져오기, 카드 알림 자동 수집, 페이머니 자동충전, 카테고리 합치기, 채팅 조회 질문, 예적금 만기 알림
+6. 할부
+7. 통계
+8. 주식: 매매 기록(`trades`) + GOOGLEFINANCE 시세 트리거, 순자산 추이
+9. 보류 목록: Gmail 첨부 자동 가져오기, 카드 알림 자동 수집, 페이머니 자동충전, 카테고리 합치기, 채팅 조회 질문, 예적금 만기 알림
 
 ## 기본값으로 시작하고 조정할 것
 - 후불교통 이용기간: 전월 1일~말일로 가정

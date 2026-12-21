@@ -1,39 +1,62 @@
 <script setup lang="ts">
-// 화면 하단 고정 입력창: 입력 → 파싱 → 확인 폼 → 저장 → (카테고리를 고쳤으면) 키워드 학습 제안
+// 화면 하단 고정 입력창: 채팅 입력(입력 → 파싱 → 확인 폼 → 저장 → 키워드 학습 제안) + 직접 입력(빈 폼)
 import { showConfirmDialog, showToast } from 'vant';
 import { onMounted, ref } from 'vue';
 import { save } from '../../../core/store';
 import { keywordCandidate, parse, type Draft } from '../domain/parser';
-import { categoryById, emptyDraft, parseContext, saveTransaction } from '../useMoney';
+import { suggestSettlement } from '../domain/settlement';
+import {
+  categoryById, commitTransaction, emptyDraft, lastUsed, parseContext, rememberUsed, settlementStatusList, type SplitRow,
+} from '../useMoney';
 import TxForm from './TxForm.vue';
 
 const text = ref('');
 const input = ref<HTMLInputElement>();
 const draft = ref<Draft | null>(null);
+const split = ref<number | undefined>();
+const title = ref('');
 let parsedCategoryId: string | null = null;
+let direct = false;
 
 onMounted(() => {
   if (new URLSearchParams(location.search).has('input')) input.value?.focus(); // 홈 화면 바로가기
 });
 
-function submit() {
-  if (!text.value.trim()) {
-    draft.value = emptyDraft();
-    parsedCategoryId = null;
-    return;
-  }
-  const result = parse(text.value, parseContext.value);
-  if (!result.ok) return showToast(result.error);
-  draft.value = result.draft;
-  parsedCategoryId = result.draft.categoryId;
+/** 직접 입력: 마지막으로 쓴 계좌·결제수단으로 빈 폼 */
+function openDirect() {
+  const last = lastUsed();
+  draft.value = emptyDraft({ ...(last.accountId && { accountId: last.accountId }), instrumentId: last.instrumentId });
+  split.value = undefined;
+  title.value = '직접 입력';
+  parsedCategoryId = null;
+  direct = true;
 }
 
-async function onSave(d: Draft) {
+function submit() {
+  if (!text.value.trim()) return openDirect();
+  const result = parse(text.value, parseContext.value);
+  if (!result.ok) return showToast(result.error);
+  let d = result.draft;
+  // 들어온 돈이면 정산 대기 중인 사람과 맞춰 본다 (이름·금액)
+  if (d.type === 'income') {
+    const match = suggestSettlement(settlementStatusList.value, { date: d.date, amount: d.amount, text: d.memo ?? '' });
+    if (match) d = { ...d, settlementId: match.settlement.id };
+  }
+  draft.value = d;
+  split.value = result.split;
+  title.value = '이렇게 저장할까요?';
+  parsedCategoryId = d.categoryId;
+  direct = false;
+}
+
+async function onSave(d: Draft, rows: SplitRow[] | null | undefined) {
   draft.value = null;
   text.value = '';
-  await saveTransaction(d);
+  await commitTransaction(d, undefined, rows);
+  if (direct) rememberUsed(d);
   showToast('저장했어요');
-  await offerKeyword(d);
+  // 정산 연결은 카테고리를 원결제 것으로 바꾸므로 키워드 학습 대상이 아니다
+  if (!direct && !d.settlementId) await offerKeyword(d);
 }
 
 async function offerKeyword(d: Draft) {
@@ -50,10 +73,11 @@ async function offerKeyword(d: Draft) {
 <template>
   <form class="input-bar" @submit.prevent="submit">
     <input ref="input" v-model="text" class="input-bar__field" placeholder="점심 12000" enterkeyhint="send" />
-    <van-button native-type="submit" type="primary" size="small" round>{{ text.trim() ? '입력' : '+' }}</van-button>
+    <van-button native-type="submit" type="primary" size="small" round :disabled="!text.trim()">입력</van-button>
+    <van-button icon="edit" size="small" round plain type="primary" @click="openDirect">직접</van-button>
   </form>
   <van-popup :show="draft !== null" position="bottom" round @click-overlay="draft = null">
-    <TxForm v-if="draft" :key="JSON.stringify(draft)" :draft="draft" title="이렇게 저장할까요?" @save="onSave" @cancel="draft = null" />
+    <TxForm v-if="draft" :key="JSON.stringify(draft)" :draft="draft" :split="split" :title="title" @save="onSave" @cancel="draft = null" />
   </van-popup>
 </template>
 

@@ -1,11 +1,24 @@
 <script setup lang="ts">
+import { showConfirmDialog } from 'vant';
 import { computed } from 'vue';
 import { save, store, retryPending } from '../../../core/store';
+import { settlementLabel, type SettlementStatus } from '../domain/settlement';
 import type { Suggestion } from '../domain/suggestions';
 import { openEdit, openNew, openRefund, removeTx } from '../editor';
 import { formatDate, formatWon } from '../format';
 import TxList from '../components/TxList.vue';
-import { accountById, cards, cash, categories, emptyDraft, saveTransaction, suggestions, thisMonthSpending, transactions } from '../useMoney';
+import {
+  accountById, cards, cash, categories, emptyDraft, openSettlements, saveTransaction, settlements, suggestions, thisMonthSpending, transactions,
+} from '../useMoney';
+
+// 받을 돈: 정산 대기 중인 사람별 남은 금액
+const owed = computed(() => openSettlements.value.reduce((sum, s) => sum + s.remaining, 0));
+const owedLabel = (s: SettlementStatus) =>
+  `${settlementLabel(s.settlement, settlements.value)} · ${s.original?.memo ?? ''}`;
+async function closeSettlement(s: SettlementStatus) {
+  const ok = await showConfirmDialog({ message: `${formatWon(s.remaining)}을(를) 안 받고 정산을 끝낼까요?` }).then(() => true, () => false);
+  if (ok) await save('settlements', [{ ...s.settlement, closed: true }]);
+}
 
 const spent = computed(() => [...thisMonthSpending.value.values()].reduce((a, b) => a + b, 0));
 const budget = computed(() =>
@@ -65,6 +78,18 @@ const skip = (s: Suggestion) =>
       <template #value>
         <div>이번 달 {{ formatWon(c.dueThisMonth) }}</div>
         <div class="muted">다음 달 {{ formatWon(c.dueNextMonth) }}</div>
+      </template>
+    </van-cell>
+  </van-cell-group>
+
+  <van-cell-group v-if="openSettlements.length" inset :title="`받을 돈 ${openSettlements.length}명 · ${formatWon(owed)}`">
+    <van-cell
+      v-for="s in openSettlements" :key="s.settlement.id" :title="owedLabel(s)" center
+      :label="`${formatDate(s.original!.date)} 결제${s.received ? ` · ${formatWon(s.received)} 받음` : ''}`"
+    >
+      <template #value>
+        <div>{{ formatWon(s.remaining) }}</div>
+        <van-button size="mini" plain @click="closeSettlement(s)">끝내기</van-button>
       </template>
     </van-cell>
   </van-cell-group>
