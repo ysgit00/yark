@@ -184,7 +184,6 @@ closeOnBack(() => valuing.value !== null, () => (valuing.value = null));
 
   <div class="section-title">최근 내역</div>
   <TxList :items="recent" swipe @edit="openEdit" @refund="openRefund" @remove="removeTx" />
-  <div v-if="transactions.length > recent.length" class="more"><van-button size="small" plain @click="go('history')">내역 더 보기</van-button></div>
 </template>
 
 <style scoped>
@@ -195,7 +194,6 @@ closeOnBack(() => valuing.value !== null, () => (valuing.value = null));
 .budget__fill.over { background: repeating-linear-gradient(90deg, var(--pink) 0 6px, #ff8cc0 6px 8px); }
 .budget__row { display: flex; justify-content: space-between; margin-top: 6px; }
 .budget__warn { margin-top: 4px; font-size: 12px; color: var(--pink-dark); }
-.more { padding: 12px 16px 4px; text-align: center; }
 .card-row { font-size: 12px; }
 .section-title { padding: 16px 16px 8px; color: var(--ink); font-size: 12px; }
 </style>
