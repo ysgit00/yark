@@ -27,6 +27,17 @@ const list = computed(() =>
     : [],
 );
 
+/** 정렬 순서가 있는 표: ▲▼로 옮기면 1부터 다시 번호를 매겨 바뀐 행만 저장 */
+const sortable = computed(() => Boolean(def.value?.fields.some((f) => f.key === 'sortOrder')));
+async function move(index: number, dir: -1 | 1) {
+  const next = [...list.value];
+  const j = index + dir;
+  if (!def.value || j < 0 || j >= next.length) return;
+  [next[index], next[j]] = [next[j]!, next[index]!];
+  const changed = next.map((r, i) => ({ ...r, sortOrder: i + 1 })).filter((r, i) => list.value.find((x) => x.id === r.id)?.sortOrder !== i + 1);
+  await save(def.value.name, changed);
+}
+
 // ---------- 편집 ----------
 const form = reactive<Record<string, any>>({});
 const isNew = computed(() => rowId.value === 'new');
@@ -112,11 +123,18 @@ const connection = getConnection();
   <!-- 행 목록 -->
   <template v-else-if="!rowId">
     <van-cell-group inset :title="def.label">
-      <van-cell v-for="r in list" :key="r.id" :title="def.title(r, lookup)" is-link center @click="go(`settings/${def.name}/${r.id}`)">
+      <van-cell v-for="(r, i) in list" :key="r.id" :title="def.title(r, lookup)" is-link center @click="go(`settings/${def.name}/${r.id}`)">
         <template v-if="'icon' in r" #icon><CatIcon :icon="r.icon" :size="20" class="list-icon" /></template>
         <template #value>
-          <van-tag v-if="r.archived" plain>보관</van-tag>
-          <van-tag v-else-if="def.locked?.(r, thisMonth)" plain type="primary">적용 중</van-tag>
+          <span class="row-end">
+            <van-tag v-if="r.archived" plain>보관</van-tag>
+            <van-tag v-else-if="def.locked?.(r, thisMonth)" plain type="primary">적용 중</van-tag>
+            <!-- 행을 누르면 편집으로 가므로, 버튼 줄에서 클릭이 행까지 올라가지 않게 막는다 -->
+            <span v-if="sortable" class="row-end" @click.stop>
+              <van-button size="mini" plain aria-label="위로" :disabled="i === 0" @click="move(i, -1)"><PixelIcon name="up" :size="10" /></van-button>
+              <van-button size="mini" plain aria-label="아래로" :disabled="i === list.length - 1" @click="move(i, 1)"><PixelIcon name="down" :size="10" /></van-button>
+            </span>
+          </span>
         </template>
       </van-cell>
     </van-cell-group>
@@ -173,9 +191,11 @@ const connection = getConnection();
 
 <style scoped>
 .list-icon { margin-right: 10px; }
+.row-end { display: inline-flex; align-items: center; gap: 4px; }
+.row-end .van-button { width: 28px; height: 28px; padding: 0; }
 .icon-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .icon-grid__btn { display: flex; padding: 5px; border: 0; background: #fff; box-shadow: inset 0 0 0 2px var(--line); }
 .icon-grid__btn.on { background: linear-gradient(180deg, #a8f0e4, var(--mint)); box-shadow: inset 0 0 0 2px var(--ink); }
 .actions { display: flex; flex-direction: column; gap: 8px; padding: 16px; }
-.native { width: 100%; border: 0; background: transparent; font: inherit; color: inherit; text-align: right; }
+.native { width: 100%; border: 0; background-color: transparent; font: inherit; color: inherit; text-align: right; }
 </style>

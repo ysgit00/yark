@@ -335,5 +335,5 @@ async function submit() {
 .split__amount { width: 96px; border: 0; outline: none; font: inherit; text-align: right; }
 .link { color: var(--van-primary-color); }
 .tx-form__actions { display: flex; gap: 12px; padding: 16px; }
-.native { width: 100%; border: 0; background: transparent; font: inherit; color: inherit; text-align: right; }
+.native { width: 100%; border: 0; background-color: transparent; font: inherit; color: inherit; text-align: right; }
 </style>
