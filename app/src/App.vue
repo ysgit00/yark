@@ -38,6 +38,7 @@ onMounted(() => {
     :left-arrow="!tab && page !== 'setup'"
     fixed
     placeholder
+    :z-index="20"
     @click-left="back"
   >
     <template #right>
@@ -60,7 +61,7 @@ onMounted(() => {
   <InputBar v-if="showInput" />
   <TxEditor />
 
-  <van-tabbar v-if="tab" :model-value="tab.name" fixed placeholder safe-area-inset-bottom @change="(name: string | number) => go(String(name))">
+  <van-tabbar v-if="tab" :model-value="tab.name" fixed placeholder :z-index="20" safe-area-inset-bottom @change="(name: string | number) => go(String(name))">
     <van-tabbar-item v-for="t in TABS" :key="t.name" :name="t.name">
       {{ t.label }}
       <template #icon><PixelIcon :name="t.name" /></template>
