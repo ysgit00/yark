@@ -33,14 +33,16 @@ onMounted(() => {
 </script>
 
 <template>
+  <!-- 탭 화면은 아래 탭바가 어디인지 보여 주므로 제목 자리에 앱 표시(행성). 하위 화면만 글 제목과 뒤로 가기 -->
   <van-nav-bar
-    :title="tab?.label ?? TITLES[page ?? ''] ?? 'yark'"
+    :title="TITLES[page ?? ''] ?? 'yark'"
     :left-arrow="!tab && page !== 'setup'"
     fixed
     placeholder
     :z-index="20"
-    @click-left="back"
+    @click-left="!tab && back()"
   >
+    <template v-if="tab" #title><PixelIcon name="planet" :size="32" class="brand" /></template>
     <template #right>
       <span v-if="store.loading" class="loading-bar" role="status" aria-label="불러오는 중" />
       <button v-else-if="tab" class="icon-btn" type="button" aria-label="설정" @click="go('settings')"><PixelIcon name="settings" :size="24" /></button>
@@ -70,6 +72,7 @@ onMounted(() => {
 </template>
 
 <style>
+.brand { display: inline-block; vertical-align: middle; }
 .icon-btn { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-right: -12px; padding: 0; border: 0; background: none; color: var(--ink); }
 .loading { margin: 24px 16px; }
 .loading__body { padding: 18px 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
