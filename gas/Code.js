@@ -8,8 +8,10 @@
  *   remove → {table, ids}
  *   refreshPrices → holdings의 종목 시세를 받아 prices에 저장 (매일 아침 트리거로도 실행)
  *   fundSymbols   → 펀드 기호 목록만 (펀드 기준가는 fund-cron/의 Vercel 함수가 받아 save로 넣는다)
+ *   init   → 토큰 없이 받는 유일한 요청. 아직 토큰이 없을 때만 설치하고 {token}을 돌려준다 (먼저 부른 쪽이 갖는다)
  *
- * 처음 한 번: 편집기에서 setup() 실행 → 스프레드시트·토큰·백업 트리거 생성
+ * 설치: 배포 → 브라우저에서 웹앱 주소를 한 번 열어 권한 승인 → 앱에 주소 입력(init)
+ * 토큰을 잃어버렸으면 편집기에서 setup()을 실행해 로그에서 확인한다
  */
 
 const TABLE_NAME = /^[a-z][a-z0-9_]*$/;
@@ -22,12 +24,18 @@ function doPost(e) {
   let res;
   try {
     const req = JSON.parse(e && e.postData ? e.postData.contents : '{}');
-    if (!isAuthorized_(req.token)) throw new Error('unauthorized');
-    res = Object.assign({ ok: true }, handle_(req));
+    if (req.op === 'init') res = Object.assign({ ok: true }, withLock_(init_));
+    else if (!isAuthorized_(req.token)) throw new Error('unauthorized');
+    else res = Object.assign({ ok: true }, handle_(req));
   } catch (err) {
     res = { ok: false, error: String(err && err.message ? err.message : err) };
   }
   return ContentService.createTextOutput(JSON.stringify(res)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** 브라우저로 주소를 열었을 때 (권한 승인 직후 확인용). 아무 정보도 드러내지 않는다 */
+function doGet() {
+  return ContentService.createTextOutput('yark API가 준비됐어요. 이 주소를 앱의 연결 화면에 붙여넣으세요.');
 }
 
 function handle_(req) {
@@ -276,35 +284,49 @@ function dailyPrices() {
 
 // ---------- 설치 · 백업 (편집기에서 실행) ----------
 
-/** 스프레드시트·토큰·주간 백업 트리거를 만든다. 다시 실행해도 기존 것은 유지 */
-function setup() {
+/** 앱의 첫 연결: 토큰이 없을 때만 설치하고 토큰을 돌려준다. 이미 있으면 거절 */
+function init_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('API_TOKEN')) throw new Error('already initialized');
+  return { token: install_() };
+}
+
+/**
+ * 스프레드시트·트리거·토큰을 만든다. 다시 실행해도 기존 것은 유지.
+ * 토큰을 맨 마지막에 저장해서, 중간에 실패하면 init을 다시 부를 수 있다
+ */
+function install_() {
   const props = PropertiesService.getScriptProperties();
 
-  let ssId = props.getProperty('SPREADSHEET_ID');
-  if (!ssId) {
+  if (!props.getProperty('SPREADSHEET_ID')) {
     const ss = SpreadsheetApp.create('yark');
     ss.setSpreadsheetTimeZone(TIME_ZONE);
-    ssId = ss.getId();
-    props.setProperty('SPREADSHEET_ID', ssId);
+    props.setProperty('SPREADSHEET_ID', ss.getId());
   }
+
+  replaceTrigger_('weeklyBackup', (t) => t.onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(4));
+  // 시세: 매일 아침 7시 (미국장 마감·펀드 기준가 공시 뒤)
+  replaceTrigger_('dailyPrices', (t) => t.everyDays(1).atHour(7));
 
   let token = props.getProperty('API_TOKEN');
   if (!token) {
     token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
     props.setProperty('API_TOKEN', token);
   }
+  return token;
+}
 
+function replaceTrigger_(handler, schedule) {
   ScriptApp.getProjectTriggers()
-    .filter((t) => t.getHandlerFunction() === 'weeklyBackup')
+    .filter((t) => t.getHandlerFunction() === handler)
     .forEach((t) => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('weeklyBackup').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(4).create();
+  schedule(ScriptApp.newTrigger(handler).timeBased()).create();
+}
 
-  // 시세: 매일 아침 7시 (미국장 마감·펀드 기준가 공시 뒤)
-  ScriptApp.getProjectTriggers()
-    .filter((t) => t.getHandlerFunction() === 'dailyPrices')
-    .forEach((t) => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('dailyPrices').timeBased().everyDays(1).atHour(7).create();
-
+/** 편집기에서 실행: 설치(또는 확인)하고 시트 주소와 토큰을 로그에 보여 준다 */
+function setup() {
+  const token = install_();
+  const ssId = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
   Logger.log('Spreadsheet: https://docs.google.com/spreadsheets/d/' + ssId);
   Logger.log('API_TOKEN: ' + token);
 }

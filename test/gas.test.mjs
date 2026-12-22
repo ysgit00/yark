@@ -54,7 +54,7 @@ function coerce(v) {
   return v;
 }
 
-function makeEnv() {
+function makeEnv({ props: initialProps = { API_TOKEN: TOKEN, SPREADSHEET_ID: 'ss1' }, failTrigger = false } = {}) {
   const sheets = [];
   const ss = {
     getSheets: () => sheets,
@@ -62,12 +62,34 @@ function makeEnv() {
     insertSheet: (n) => { const s = new FakeSheet(n); sheets.push(s); return s; },
     getSpreadsheetTimeZone: () => 'Asia/Seoul',
   };
-  const props = { API_TOKEN: TOKEN, SPREADSHEET_ID: 'ss1' };
+  const props = { ...initialProps };
+  const triggers = [];
+  let uuid = 0;
+  const builder = (handler) => {
+    const b = { timeBased: () => b, onWeekDay: () => b, atHour: () => b, everyDays: () => b };
+    b.create = () => {
+      if (failTrigger) throw new Error('trigger failed');
+      triggers.push({ getHandlerFunction: () => handler });
+    };
+    return b;
+  };
   const ctx = {
-    SpreadsheetApp: { openById: () => ss },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null }) },
+    SpreadsheetApp: {
+      openById: () => ss,
+      create: () => ({ setSpreadsheetTimeZone() {}, getId: () => 'new-ss' }),
+    },
+    PropertiesService: {
+      getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => (props[k] = v) }),
+    },
+    ScriptApp: {
+      WeekDay: { SUNDAY: 'SUNDAY' },
+      getProjectTriggers: () => [...triggers],
+      deleteTrigger: (t) => triggers.splice(triggers.indexOf(t), 1),
+      newTrigger: builder,
+    },
+    Logger: { log() {} },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-    Utilities: { formatDate: (d) => d.toISOString().slice(0, 10) },
+    Utilities: { formatDate: (d) => d.toISOString().slice(0, 10), getUuid: () => `u-u-${++uuid}` },
     ContentService: {
       MimeType: { JSON: 'json' },
       createTextOutput: (s) => ({ setMimeType: () => JSON.parse(s) }),
@@ -76,7 +98,8 @@ function makeEnv() {
   vm.createContext(ctx);
   vm.runInContext(CODE, ctx);
   const call = (body) => ctx.doPost({ postData: { contents: JSON.stringify({ token: TOKEN, ...body }) } });
-  return { call, ss, ctx };
+  const raw = (body) => ctx.doPost({ postData: { contents: JSON.stringify(body) } });
+  return { call, raw, ss, ctx, props, triggers };
 }
 
 test('토큰이 틀리면 거부', () => {
@@ -137,4 +160,44 @@ test('시트에서 직접 입력해 날짜가 된 값은 문자열로 읽는다'
   // Apps Script와 같은 realm의 Date여야 instanceof가 통과한다
   sheet.data = [['id', 'date'], ['m1', vm.runInContext('new Date("2027-01-03")', ctx)]];
   assert.deepEqual(call({ op: 'load' }).tables.manual, [{ id: 'm1', date: '2027-01-03' }]);
+});
+
+test('init: 처음이면 설치하고 토큰을 돌려준다, 그 토큰으로 바로 쓸 수 있다', () => {
+  const { raw, props, triggers } = makeEnv({ props: {} });
+  const res = raw({ op: 'init' });
+  assert.equal(res.ok, true);
+  assert.equal(res.token, 'uu1uu2');
+  assert.equal(props.API_TOKEN, res.token);
+  assert.equal(props.SPREADSHEET_ID, 'new-ss');
+  assert.deepEqual(triggers.map((t) => t.getHandlerFunction()).sort(), ['dailyPrices', 'weeklyBackup']);
+  assert.deepEqual(raw({ token: res.token, op: 'load' }), { ok: true, tables: {} });
+});
+
+test('init: 토큰이 이미 있으면 거절하고 아무것도 바꾸지 않는다', () => {
+  const { raw, props } = makeEnv();
+  assert.deepEqual(raw({ op: 'init' }), { ok: false, error: 'already initialized' });
+  assert.deepEqual(raw({ token: 'anything', op: 'init' }), { ok: false, error: 'already initialized' });
+  assert.equal(props.API_TOKEN, TOKEN);
+});
+
+test('init: 중간에 실패하면 토큰을 만들지 않아 다시 부를 수 있다', () => {
+  const env = makeEnv({ props: {}, failTrigger: true });
+  assert.equal(env.raw({ op: 'init' }).ok, false);
+  assert.equal(env.props.API_TOKEN, undefined);
+  assert.equal(env.props.SPREADSHEET_ID, 'new-ss'); // 시트는 남아 다음 시도에서 그대로 쓴다
+});
+
+test('토큰이 없는 서버는 init 말고는 모두 거부', () => {
+  const { raw } = makeEnv({ props: {} });
+  assert.deepEqual(raw({ token: '', op: 'load' }), { ok: false, error: 'unauthorized' });
+  assert.deepEqual(raw({ op: 'load' }), { ok: false, error: 'unauthorized' });
+});
+
+test('setup()을 다시 실행해도 시트·토큰은 유지되고 트리거는 하나씩', () => {
+  const { ctx, props, triggers } = makeEnv();
+  ctx.setup();
+  ctx.setup();
+  assert.equal(props.API_TOKEN, TOKEN);
+  assert.equal(props.SPREADSHEET_ID, 'ss1');
+  assert.equal(triggers.length, 2);
 });
