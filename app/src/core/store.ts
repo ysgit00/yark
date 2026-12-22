@@ -1,6 +1,8 @@
 // 메모리 상태 + localStorage 캐시. 쓰기는 화면에 먼저 반영하고 바로 전송, 실패한 것만 모아 재시도.
+// 행 객체는 markRaw: 수천 행의 칸마다 변화를 추적하면 계산이 몇 배 느려진다.
+// 그래서 행을 직접 고치면 화면이 바뀌지 않는다. 바꿀 때는 언제나 save()로 새 객체를 넣는다.
 
-import { reactive } from 'vue';
+import { markRaw, reactive } from 'vue';
 import { api } from './api';
 import { normalize, serialize, type Row } from './schema';
 
@@ -9,8 +11,11 @@ const PENDING_KEY = 'yark:pending';
 
 type PendingOp = { op: 'save'; table: string; rows: Row[] } | { op: 'remove'; table: string; ids: string[] };
 
+const rawRows = (tables: Record<string, Row[]>) =>
+  Object.fromEntries(Object.entries(tables).map(([name, list]) => [name, list.map(markRaw)]));
+
 export const store = reactive({
-  tables: JSON.parse(localStorage.getItem(CACHE_KEY) ?? '{}') as Record<string, Row[]>,
+  tables: rawRows(JSON.parse(localStorage.getItem(CACHE_KEY) ?? '{}')),
   pending: JSON.parse(localStorage.getItem(PENDING_KEY) ?? '[]') as PendingOp[],
   loading: false,
   error: null as string | null,
@@ -39,8 +44,8 @@ export async function load() {
   try {
     await retryPending().catch(() => {}); // 실패해도 읽기는 계속
     const tables = await api.load();
-    store.tables = Object.fromEntries(
-      Object.entries(tables).map(([name, list]) => [name, list.map((r) => normalize(name, r))]),
+    store.tables = rawRows(
+      Object.fromEntries(Object.entries(tables).map(([name, list]) => [name, list.map((r) => normalize(name, r))])),
     );
     // 아직 못 보낸 변경은 서버 데이터 위에 다시 얹는다
     for (const op of store.pending) applyLocal(op);
@@ -60,8 +65,8 @@ function applyLocal(op: PendingOp) {
   }
   for (const row of op.rows) {
     const i = list.findIndex((r) => r.id === row.id);
-    if (i >= 0) list[i] = { ...list[i], ...row };
-    else list.push(row);
+    if (i >= 0) list[i] = markRaw({ ...list[i], ...row });
+    else list.push(markRaw({ ...row }));
   }
 }
 

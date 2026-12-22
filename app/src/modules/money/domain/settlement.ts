@@ -28,17 +28,18 @@ export function settlementStatuses(settlements: Settlement[], transactions: Tran
     if (t.settlementId && t.type === 'expense') received.set(t.settlementId, (received.get(t.settlementId) ?? 0) - t.amount);
   }
   const byId = new Map(transactions.map((t) => [t.id, t]));
-  return settlements.map((s) => {
-    const got = received.get(s.id) ?? 0;
-    return {
-      settlement: s,
-      original: byId.get(s.txId),
-      received: got,
-      remaining: Math.max(0, s.amount - got),
-      extra: Math.max(0, got - s.amount),
-      done: s.closed || got >= s.amount,
-    };
-  });
+  return settlements.map((s) => statusOf(s, byId.get(s.txId), received.get(s.id) ?? 0));
+}
+
+function statusOf(s: Settlement, original: Transaction | undefined, got: number): SettlementStatus {
+  return {
+    settlement: s,
+    original,
+    received: got,
+    remaining: Math.max(0, s.amount - got),
+    extra: Math.max(0, got - s.amount),
+    done: s.closed || got >= s.amount,
+  };
 }
 
 /** 화면 표시용 이름: 이름이 없으면 같은 결제 안에서의 순번 */
@@ -93,10 +94,11 @@ export function suggestForRows(
   settlements: Settlement[],
   transactions: Transaction[],
 ): (SettlementStatus | null)[] {
-  const virtual: Transaction[] = [];
-  return rows.map((row, i) => {
-    const match = suggestSettlement(settlementStatuses(settlements, [...transactions, ...virtual]), row);
-    if (match) virtual.push({ ...(match.original as Transaction), id: `virtual-${i}`, amount: -row.amount, settlementId: match.settlement.id });
+  // 상태는 한 번만 계산하고, 연결된 사람 것만 받은 금액을 늘려 바꾼다 (행마다 전체 거래를 다시 보지 않게)
+  const statuses = settlementStatuses(settlements, transactions);
+  return rows.map((row) => {
+    const match = suggestSettlement(statuses, row);
+    if (match) statuses[statuses.indexOf(match)] = statusOf(match.settlement, match.original, match.received + row.amount);
     return match;
   });
 }

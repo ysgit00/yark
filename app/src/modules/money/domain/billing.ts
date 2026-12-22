@@ -22,11 +22,14 @@ export function payDate(cycles: CardCycle[], billingMonth: string): string {
   return dayOf(billingMonth, ruleFor(cycles, billingMonth).payDay);
 }
 
-/** 사용일이 속하는 청구월 = 사용일 이후 첫 마감일의 청구월. 결제일이 바뀐 첫 달도 그대로 처리된다 */
-export function billingMonthOf(cycles: CardCycle[], date: string): string {
+/**
+ * 사용일이 속하는 청구월 = 사용일 이후 첫 마감일의 청구월. 결제일이 바뀐 첫 달도 그대로 처리된다.
+ * cutoff: 청구월 → 마감일 (여러 날짜를 계산할 때 기억해 둔 것을 넘긴다)
+ */
+export function billingMonthOf(cycles: CardCycle[], date: string, cutoff = (m: string) => cutoffDate(cycles, m)): string {
   let month = addMonths(monthOf(date), -1);
   for (let i = 0; i < 24; i++, month = addMonths(month, 1)) {
-    if (cutoffDate(cycles, month) >= date) return month;
+    if (cutoff(month) >= date) return month;
   }
   throw new Error(`청구월을 찾지 못했습니다: ${date}`);
 }
@@ -53,6 +56,13 @@ export interface CardSummary {
 export function cardSummary(accountId: string, cycles: CardCycle[], transactions: Transaction[]): CardSummary {
   const charges = new Map<string, number>();
   let pool = 0;
+  // 마감일은 청구월마다 하나: 거래마다 다시 계산하지 않게 기억한다
+  const cutoffs = new Map<string, string>();
+  const cutoff = (m: string) => {
+    let d = cutoffs.get(m);
+    if (d === undefined) cutoffs.set(m, (d = cutoffDate(cycles, m)));
+    return d;
+  };
 
   for (const tx of transactions) {
     for (const [id, delta] of effects(tx)) {
@@ -61,7 +71,7 @@ export function cardSummary(accountId: string, cycles: CardCycle[], transactions
         pool += delta;
         continue;
       }
-      const month = tx.billingMonth ?? billingMonthOf(cycles, tx.date);
+      const month = tx.billingMonth ?? billingMonthOf(cycles, tx.date, cutoff);
       charges.set(month, (charges.get(month) ?? 0) - delta);
     }
   }
