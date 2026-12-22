@@ -103,6 +103,16 @@ const refOptions = (f: Field) =>
   rows(f.ref!).filter((r) => !r.archived).map((r) => ({ value: r.id, label: TABLES[f.ref!]?.title(r, lookup) ?? r.id }));
 const connection = getConnection();
 
+async function copyToken() {
+  if (!connection) return;
+  try {
+    await navigator.clipboard.writeText(connection.token);
+    showToast('토큰을 복사했어요');
+  } catch {
+    showToast('복사하지 못했어요');
+  }
+}
+
 /** 다른 기기에서 열면 바로 연결되는 링크를 공유(휴대폰) 또는 복사 */
 async function shareLink() {
   if (!connection) return;
@@ -135,6 +145,7 @@ async function shareLink() {
     <van-cell-group inset title="연결">
       <van-cell title="API" :label="connection?.url.slice(0, 60) + '…'" is-link @click="go('setup')" />
       <van-cell title="다른 기기 연결" label="링크를 열면 그 기기도 바로 연결돼요" is-link @click="shareLink" />
+      <van-cell title="API 토큰 복사" label="펀드 시세(Vercel)·seed 스크립트 설정용" is-link @click="copyToken" />
       <van-cell title="다시 불러오기" :value="store.loading ? '불러오는 중' : ''" is-link @click="load" />
     </van-cell-group>
   </template>

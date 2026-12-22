@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "seed": "node scripts/seed.ts"
+    "seed": "node scripts/seed.ts",
+    "gas:init": "node scripts/gas.mjs init",
+    "gas:deploy": "node scripts/gas.mjs deploy"
   }
 }
