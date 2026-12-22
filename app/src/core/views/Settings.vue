@@ -3,7 +3,7 @@ import { confirmDialog } from '../backLayer';
 // 스키마 기반 범용 설정 화면: #/settings → 테이블 목록, #/settings/<table> → 행 목록, #/settings/<table>/<id|new> → 편집
 import { showToast } from 'vant';
 import { computed, reactive, watch } from 'vue';
-import { getConnection } from '../api';
+import { connectionLink, getConnection } from '../api';
 import { back, go, route } from '../router';
 import { SETTING_LABELS, TABLES, type Field, type Row } from '../schema';
 import { load, remove, rows, save, store, uuid } from '../store';
@@ -102,6 +102,28 @@ async function del() {
 const refOptions = (f: Field) =>
   rows(f.ref!).filter((r) => !r.archived).map((r) => ({ value: r.id, label: TABLES[f.ref!]?.title(r, lookup) ?? r.id }));
 const connection = getConnection();
+
+/** 다른 기기에서 열면 바로 연결되는 링크를 공유(휴대폰) 또는 복사 */
+async function shareLink() {
+  if (!connection) return;
+  const ok = await confirmDialog({
+    title: '다른 기기 연결',
+    message: '이 링크를 연 기기는 가계부를 읽고 쓸 수 있어요. 내 기기로만 보내 주세요.',
+    confirmButtonText: '링크 보내기',
+  });
+  if (!ok) return;
+  const url = connectionLink(connection);
+  if (navigator.share) {
+    // 공유 창을 닫은 것(AbortError)은 실패가 아니다
+    return navigator.share({ title: 'yark 연결', url }).catch(() => {});
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast('링크를 복사했어요');
+  } catch {
+    showToast('복사하지 못했어요');
+  }
+}
 </script>
 
 <template>
@@ -112,6 +134,7 @@ const connection = getConnection();
     </van-cell-group>
     <van-cell-group inset title="연결">
       <van-cell title="API" :label="connection?.url.slice(0, 60) + '…'" is-link @click="go('setup')" />
+      <van-cell title="다른 기기 연결" label="링크를 열면 그 기기도 바로 연결돼요" is-link @click="shareLink" />
       <van-cell title="다시 불러오기" :value="store.loading ? '불러오는 중' : ''" is-link @click="load" />
     </van-cell-group>
   </template>

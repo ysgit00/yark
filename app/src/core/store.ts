@@ -19,6 +19,8 @@ export const store = reactive({
   pending: JSON.parse(localStorage.getItem(PENDING_KEY) ?? '[]') as PendingOp[],
   loading: false,
   error: null as string | null,
+  /** 이번 실행에서 서버를 한 번이라도 읽었나 (캐시만 있는 상태와 구분: 첫 실행 마법사 판단용) */
+  loaded: false,
 });
 
 const persist = () => {
@@ -50,6 +52,7 @@ export async function load() {
     // 아직 못 보낸 변경은 서버 데이터 위에 다시 얹는다
     for (const op of store.pending) applyLocal(op);
     persist();
+    store.loaded = true;
   } catch (e) {
     store.error = (e as Error).message;
   } finally {
