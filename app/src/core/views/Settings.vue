@@ -7,6 +7,7 @@ import { getConnection } from '../api';
 import { back, go, route } from '../router';
 import { SETTING_LABELS, TABLES, type Field, type Row } from '../schema';
 import { load, remove, rows, save, store, uuid } from '../store';
+import { today } from '../today';
 import CatIcon from '../pixel/CatIcon.vue';
 import { PICKABLE_ICONS } from '../pixel/icons';
 import PixelIcon from '../pixel/PixelIcon.vue';
@@ -14,7 +15,7 @@ import PixelIcon from '../pixel/PixelIcon.vue';
 const tableName = computed(() => route.value[1]);
 const rowId = computed(() => route.value[2]);
 const def = computed(() => (tableName.value ? TABLES[tableName.value] : undefined));
-const thisMonth = new Date().toISOString().slice(0, 7);
+const thisMonth = computed(() => today.value.slice(0, 7));
 const lookup = (table: string, id: string | null) => (id ? rows(table).find((r) => r.id === id) : undefined);
 
 const managed = Object.values(TABLES).filter((t) => t.managed);
@@ -43,7 +44,7 @@ async function move(index: number, dir: -1 | 1) {
 const form = reactive<Record<string, any>>({});
 const isNew = computed(() => rowId.value === 'new');
 const current = computed(() => (def.value && rowId.value && !isNew.value ? lookup(def.value.name, rowId.value) : undefined));
-const locked = computed(() => Boolean(current.value && def.value?.locked?.(current.value, thisMonth)));
+const locked = computed(() => Boolean(current.value && def.value?.locked?.(current.value, thisMonth.value)));
 
 /** settings 행은 키에 따라 값의 입력 방식이 다르다 */
 function fieldsFor(): Field[] {
@@ -73,14 +74,8 @@ watch(
 async function submit() {
   if (!def.value) return;
   const row: Row = { ...(current.value ?? {}), id: current.value?.id ?? uuid() };
-  for (const f of fields.value) {
-    const v = form[f.key];
-    row[f.key] =
-      f.type === 'list' ? String(v ?? '').split(',').map((s) => s.trim()).filter(Boolean)
-      : f.type === 'number' ? (v === '' || v === null ? null : Number(v))
-      : f.type === 'day' ? (v === 'end' || v === '말일' ? 'end' : Number(v))
-      : v === '' ? null : v;
-  }
+  // 타입 변환(목록·숫자·말일)은 save가 schema.normalize로 한다
+  for (const f of fields.value) row[f.key] = form[f.key] === '' ? null : form[f.key];
   await save(def.value.name, [row]);
   showToast('저장했어요');
   back();

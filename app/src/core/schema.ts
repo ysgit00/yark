@@ -240,7 +240,7 @@ function normalizeValue(f: Field, v: unknown): unknown {
     case 'list':
       return Array.isArray(v) ? v : String(v).split(',').map((s) => s.trim()).filter(Boolean);
     case 'day':
-      return v === 'end' ? 'end' : Number(v);
+      return v === 'end' || v === '말일' ? 'end' : Number(v);
     default:
       return String(v);
   }

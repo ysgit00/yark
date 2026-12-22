@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, addMonths, dayOf, lastDay, todayKST } from './dates';
+import { addDays, addMonths, dayOf, lastDay } from './dates';
 
 describe('dates', () => {
   it('addMonths는 연도를 넘긴다', () => {
@@ -19,10 +19,5 @@ describe('dates', () => {
   it('addDays', () => {
     expect(addDays('2027-01-01', -1)).toBe('2026-12-31');
     expect(addDays('2028-02-28', 1)).toBe('2028-02-29');
-  });
-
-  it('todayKST는 한국 시간 기준', () => {
-    expect(todayKST(new Date('2026-12-31T15:30:00Z'))).toBe('2027-01-01');
-    expect(todayKST(new Date('2026-12-31T14:30:00Z'))).toBe('2026-12-31');
   });
 });

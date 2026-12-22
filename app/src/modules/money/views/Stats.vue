@@ -19,12 +19,12 @@ watch(route, (r) => r[0] === 'stats' && isMonth(r[1]) && (month.value = r[1]!));
 
 const startDate = computed(() => settings.value.startDate ?? '0000-00-00');
 const label = (m: string) => `${Number(m.slice(0, 4))}년 ${Number(m.slice(5))}월`;
-const canGoBack = computed(() => addMonths(month.value, -1) >= startDate.value.slice(0, 7));
+/** 지난달이 기록 시작 이후인가: 이전 달 버튼과 지난달 대비 표시 */
+const hasPrevious = computed(() => addMonths(month.value, -1) >= startDate.value.slice(0, 7));
 
 const summary = computed(() => monthSummary(transactions.value, accounts.value, month.value));
 const previous = computed(() => monthSummary(transactions.value, accounts.value, addMonths(month.value, -1)));
 const savingRate = computed(() => (summary.value.income > 0 ? Math.round((summary.value.saving / summary.value.income) * 100) : null));
-const showPrevious = computed(() => addMonths(month.value, -1) >= startDate.value.slice(0, 7));
 
 const categoryRows = computed(() => categoryBreakdown(transactions.value, month.value));
 const cards = computed(() => cardUsage(transactions.value, accounts.value, instruments.value, month.value));
@@ -34,7 +34,7 @@ const trendMax = computed(() => Math.max(1, ...trend.value.flatMap((t) => [t.inc
 /** 지난달 대비: 지출이 늘면 빨강(▲), 줄면 초록(▼) */
 function delta(now: number, before: number) {
   const d = now - before;
-  if (!showPrevious.value || d === 0) return null;
+  if (!hasPrevious.value || d === 0) return null;
   return { text: `${d > 0 ? '▲' : '▼'} ${formatWon(Math.abs(d))}`, up: d > 0 };
 }
 const height = (v: number) => `${Math.max(0, (v / trendMax.value) * 100)}%`;
@@ -45,7 +45,6 @@ const pctOf = (spent: number, limit: number) => `${Math.round((spent / limit) * 
 const mb = computed(() => budgetFor(settings.value, categories.value, month.value));
 const totalBudget = computed(() => mb.value.total);
 const budgetOf = (id: string | null) => (id ? mb.value.cats[id] ?? null : null);
-/** 정한 달이 아니면 어디서 이어 왔는지 */
 /** 이전 달 값을 이어 쓰는 중이면 그 달 (예: '11월 값') */
 const budgetNote = computed(() => (mb.value.from && mb.value.from !== month.value ? `${Number(mb.value.from.slice(5))}월 값` : undefined));
 const monthlyCats = computed(() => categories.value.filter((c) => c.kind === 'expense' && !c.archived && !c.fixed));
@@ -99,7 +98,7 @@ closeOnBack(() => editingCats.value, () => (editingCats.value = false));
 
 <template>
   <div class="month">
-    <van-button size="small" aria-label="이전 달" :disabled="!canGoBack" @click="month = addMonths(month, -1)"><PixelIcon name="left" :size="12" /></van-button>
+    <van-button size="small" aria-label="이전 달" :disabled="!hasPrevious" @click="month = addMonths(month, -1)"><PixelIcon name="left" :size="12" /></van-button>
     <span class="month__label">{{ label(month) }}</span>
     <van-button size="small" aria-label="다음 달" @click="month = addMonths(month, 1)"><PixelIcon name="right" :size="12" /></van-button>
   </div>
@@ -178,7 +177,7 @@ closeOnBack(() => editingCats.value, () => (editingCats.value = false));
   <van-cell-group v-if="cards.length" inset title="카드별 사용">
     <van-cell
       v-for="c in cards" :key="c.kind + c.id" :title="c.name" clickable
-      :label="showPrevious ? `지난달 ${formatWon(c.previous)}` : undefined"
+      :label="hasPrevious ? `지난달 ${formatWon(c.previous)}` : undefined"
       @click="go(`history/${month}/${c.kind}/${c.id}`)"
     >
       <template #value>{{ formatWon(c.amount) }}</template>

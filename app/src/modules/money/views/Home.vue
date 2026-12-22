@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { closeOnBack, confirmDialog } from '../../../core/backLayer';
-
 import { computed, ref } from 'vue';
 import { save, store, retryPending } from '../../../core/store';
 import { go } from '../../../core/router';
@@ -170,10 +169,6 @@ closeOnBack(() => valuing.value !== null, () => (valuing.value = null));
       </template>
     </van-cell>
   </van-cell-group>
-
-
-
-
 
   <van-dialog
     :show="valuing !== null" :title="valuing ? label(valuing) : ''" show-cancel-button confirm-button-text="맞추기"

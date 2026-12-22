@@ -123,18 +123,18 @@ export function parseStatement(text: string): ParsedStatement {
   // 금액 칸 하나: 보통 카드 내역처럼 양수 = 사용. '+'가 붙은 값이 있으면 페이 내역처럼 부호 그대로(+ 들어옴, − 나감)
   let signed = false;
 
-  lines.forEach((line, index) => {
-    if (!line.trim()) return;
+  for (const [index, line] of lines.entries()) {
+    if (!line.trim()) continue;
     if (!cols) {
       sep = separatorFor(line);
       const header = splitCells(line, sep);
       cols = detectColumns(header);
       width = header.length;
-      return;
+      continue;
     }
     let cells = splitCells(line, sep);
     const when = parseDateCell(cells[cols.date!] ?? '');
-    if (!when) return; // 합계·안내 문구 등
+    if (!when) continue; // 합계·안내 문구 등
     // 공백으로 나눌 때 내용 칸 안의 연속 공백 때문에 칸이 늘어나면 내용 칸으로 합친다
     if (sep !== 'csv' && cells.length > width && cols.desc !== undefined) {
       const extra = cells.length - width;
@@ -148,7 +148,7 @@ export function parseStatement(text: string): ParsedStatement {
     const amount = cols.out !== undefined || cols.in !== undefined ? (inn ?? 0) - (out ?? 0) : amt === null ? null : -amt;
     if (amount === null || (cols.out !== undefined && out === null) || (cols.in !== undefined && inn === null)) {
       skipped.push(index + 1);
-      return;
+      continue;
     }
     const time = cols.time !== undefined && /^\d{1,2}:\d{2}/.test(cells[cols.time] ?? '') ? padTime(cells[cols.time]) : when.time;
     rows.push({
@@ -161,9 +161,9 @@ export function parseStatement(text: string): ParsedStatement {
       balance: cols.balance !== undefined && cells[cols.balance] ? parseNumber(cells[cols.balance]) : null,
       seq: 0,
     });
-  });
+  }
 
-  if (signed && cols && (cols as Partial<Record<Col, number>>).out === undefined && (cols as Partial<Record<Col, number>>).in === undefined)
+  if (signed && cols && cols.out === undefined && cols.in === undefined)
     rows.forEach((r) => (r.amount = -r.amount));
 
   // 원문 정렬 방향: 첫 행이 마지막 행보다 늦으면 최신순

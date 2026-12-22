@@ -70,7 +70,8 @@ export function parseDate(token: string, today: string): string | null {
   return null;
 }
 
-const norm = (s: string) => s.replace(/\s+/g, '').toLowerCase();
+/** 공백을 빼고 소문자로: 이름·별칭 비교용 */
+export const norm = (s: string) => s.replace(/\s+/g, '').toLowerCase();
 const matches = (token: string, item: { name: string; aliases: string[] }) =>
   [item.name, ...item.aliases].some((a) => a && norm(a) === norm(token));
 

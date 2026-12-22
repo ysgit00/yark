@@ -3,7 +3,7 @@
 
 import { balances } from './balance';
 import { addDays } from './dates';
-import { matchCategory, type Draft } from './parser';
+import { matchCategory, norm, type Draft } from './parser';
 import { chronological, type StatementRow } from './statement';
 import { isCard, type Account, type Category, type Instrument, type Transaction } from './types';
 
@@ -48,8 +48,6 @@ export interface Candidate {
 export const importKeyOf = (sourceAccountId: string, r: StatementRow) =>
   [sourceAccountId, r.date, r.time ?? '', r.amount, r.balance ?? '', r.desc].join('|');
 
-const squash = (s: string) => s.replace(/\s+/g, '').toLowerCase();
-
 function classify(row: StatementRow, ctx: ImportContext): { draft: Draft; reason: string; ignored: boolean } {
   const text = `${row.kind} ${row.desc}`;
   const source = ctx.sourceAccountId;
@@ -88,8 +86,8 @@ function classify(row: StatementRow, ctx: ImportContext): { draft: Draft; reason
   }
 
   // 2. 다른 계좌 이름이 들어 있으면 이체 (별칭은 짧아서 사람 이름 등과 겹치므로 이름만, 3글자 이상)
-  const squashed = squash(text);
-  const other = ctx.accounts.find((a) => a.id !== source && squash(a.name).length >= 3 && squashed.includes(squash(a.name)));
+  const flat = norm(text);
+  const other = ctx.accounts.find((a) => a.id !== source && norm(a.name).length >= 3 && flat.includes(norm(a.name)));
   if (other) return transfer(other.id, `계좌 '${other.name}'`);
 
   // 3. 카드로 들어온 대금 납부·미리 입금은 제외: 은행에서는 여러 건을 묶어 한 번에 빠지므로 은행 내역의 이체가 기준.
@@ -104,7 +102,7 @@ function classify(row: StatementRow, ctx: ImportContext): { draft: Draft; reason
   const instrument =
     ctx.instruments.find((i) => i.kind === 'check_card' && i.accountId === source && /체크/.test(row.kind)) ??
     // 별칭('카카오' 등)은 가게 이름에 흔히 들어가므로 전체 이름만
-    ctx.instruments.find((i) => squash(i.name).length >= 3 && squashed.includes(squash(i.name)));
+    ctx.instruments.find((i) => norm(i.name).length >= 3 && flat.includes(norm(i.name)));
 
   // 5. 카테고리 키워드 (결제수단·카드로 들어온 돈은 결제 취소 → 음수 지출)
   const kind: 'expense' | 'income' = row.amount < 0 || instrument || (sourceAccount && isCard(sourceAccount)) ? 'expense' : 'income';

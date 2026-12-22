@@ -2,8 +2,8 @@
 
 import { computed, ref } from 'vue';
 import { remove, rows, save, uuid } from '../../core/store';
+import { today } from '../../core/today';
 import { balances } from './domain/balance';
-import { todayKST } from './domain/dates';
 import type { ParseContext, Draft } from './domain/parser';
 import { nameFromDesc, settlementStatuses } from './domain/settlement';
 import { cardPaymentSuggestions, recurringSuggestions, valuationSuggestions } from './domain/suggestions';
@@ -13,9 +13,7 @@ import { budgetFor, budgetStatus, withMonthBudgets } from './domain/budget';
 import { availableCash, cardStatuses } from './domain/summary';
 import { isCard, isDebt, type Account, type CardCycle, type Category, type Instrument, type Recurring, type Settlement, type Transaction } from './domain/types';
 
-/** 날짜가 바뀌어도 화면이 따라가도록 1분마다 갱신 */
-export const today = ref(todayKST());
-setInterval(() => (today.value = todayKST()), 60_000);
+export { today };
 
 const byOrder = <T extends { sortOrder: number }>(list: T[]) => [...list].sort((a, b) => a.sortOrder - b.sortOrder);
 
