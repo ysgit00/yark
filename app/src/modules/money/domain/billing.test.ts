@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { billingMonthOf, cardSummary, cutoffDate, payDate, ruleFor, unpaidUpTo } from './billing';
+import { billingMonthOf, cardSummary, cutoffDate, openingMonths, payDate, ruleFor, unpaidUpTo } from './billing';
 import { cycle, tx } from './fixtures';
 
 const cardC = [cycle('cardC', 15)];
@@ -94,5 +94,22 @@ describe('시작 달에만 예전 규칙 (당월 11일 마감·25일 결제 → 
   it('결제일: 12월 25일, 1월 15일', () => {
     expect(payDate(rules, '2026-12')).toBe('2026-12-25');
     expect(payDate(rules, '2027-01')).toBe('2027-01-15');
+  });
+});
+
+describe('openingMonths: 시작일에 남아 있는 청구월', () => {
+  it('결제 15일·전월 말 마감: 1/1 시작이면 1월분만, 1/20 시작이면 2월분만', () => {
+    expect(openingMonths(cardC, '2027-01-01')).toEqual(['2027-01']);
+    expect(openingMonths(cardC, '2027-01-20')).toEqual(['2027-02']);
+  });
+
+  it('마감이 결제일보다 늦어 두 달이 겹치면 두 달 다 (결제 14일·전월 30일 마감, 1/5 시작)', () => {
+    const cycles = [cycle('c', 14, '2027-01', -1, 30)];
+    // 12/1~12/30 사용분 → 1/14 결제, 12/31~1/4 사용분 → 2/14 결제
+    expect(openingMonths(cycles, '2027-01-05')).toEqual(['2027-01', '2027-02']);
+  });
+
+  it('규칙이 없으면 시작월', () => {
+    expect(openingMonths([], '2027-03-10')).toEqual(['2027-03']);
   });
 });

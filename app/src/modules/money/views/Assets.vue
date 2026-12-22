@@ -138,6 +138,7 @@ closeOnBack(() => selected.value !== null, () => (selected.value = null));
     <van-button v-if="holdings.length" block :loading="refreshing" @click="refresh">시세 새로고침</van-button>
     <van-button block @click="go('import')"><span class="btn-row"><PixelIcon name="doc" :size="14" />내역 가져오기</span></van-button>
     <van-button block @click="go('settings/accounts/new')"><span class="btn-row"><PixelIcon name="plus" :size="14" />계좌·카드 추가</span></van-button>
+    <van-button block @click="go('opening')">개시 잔액 한 번에 입력</van-button>
   </div>
 
   <van-dialog :show="selected !== null" :title="selected?.name" show-cancel-button confirm-button-text="잔액 맞추기" @confirm="adjust" @cancel="selected = null">

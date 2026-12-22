@@ -1,9 +1,11 @@
-// 초기 데이터 입력: 계좌·결제수단·결제일 규칙·카테고리·정기 지출·설정
+// 초기 데이터 입력(고급): 계좌·결제수단·결제일 규칙·카테고리·정기 지출·설정
+// 보통은 앱의 첫 실행 안내로 충분하다. 계좌가 많거나 테스트 서버를 채울 때 쓴다
 // 개인 데이터는 git에 올리지 않는 scripts/seed.data.json에 둔다 (형식은 seed.data.example.json)
 // 사용: YARK_API_URL=... YARK_TOKEN=... npm run seed   (이미 데이터가 있으면 중단, --force로 무시)
 //      다른 파일로 넣으려면 YARK_SEED_DATA=scripts/seed.data.example.json (테스트 서버용)
 
 import { existsSync, readFileSync } from 'node:fs';
+import { DEFAULT_CATEGORIES } from '../app/src/modules/money/defaults.ts';
 
 const API_URL = process.env.YARK_API_URL;
 const TOKEN = process.env.YARK_TOKEN;
@@ -81,25 +83,8 @@ const card_cycles: Row[] = data.cardCycles.map((c) => ({
   cutoffDay: c.cutoffDay,
 }));
 
-// ---------- 카테고리 (공통 기본값) ----------
-const categoryDefs: [string, string, string, string][] = [
-  ['expense', '식비', '🍚', '점심,저녁,아침,식당,배달,배민,쿠팡이츠'],
-  ['expense', '카페·간식', '☕', '커피,카페,스타벅스,편의점,빵'],
-  ['expense', '생활·마트', '🛒', '마트,다이소,쿠팡,생필품'],
-  ['expense', '교통', '🚇', '버스,지하철,택시,카카오T,주유,주차'],
-  ['expense', '주거·공과금', '🏠', '월세,관리비,전기,가스,수도'],
-  ['expense', '통신·구독', '📱', '통신비,넷플릭스,유튜브,구독'],
-  ['expense', '의료·건강', '🏥', '병원,약국,헬스'],
-  ['expense', '쇼핑', '👕', '옷,신발,무신사'],
-  ['expense', '문화·여가', '🎬', '영화,여행,숙소,공연'],
-  ['expense', '경조사·선물', '🎁', '축의금,부조,선물'],
-  ['expense', '교육·자기계발', '📚', '강의,학원,책,도서'],
-  ['expense', '기타', '❓', ''],
-  ['income', '급여', '💰', '월급,급여,상여'],
-  ['income', '적립·캐시백', '🪙', '적립,캐시백,포인트'],
-  ['income', '기타수입', '➕', '환급,이자,용돈'],
-];
-const categories: Row[] = categoryDefs.map(([kind, name, icon, keywords], i) => ({
+// ---------- 카테고리 (공통 기본값: 앱의 첫 실행 안내와 같은 목록) ----------
+const categories: Row[] = DEFAULT_CATEGORIES.map(([kind, name, icon, keywords], i) => ({
   id: id(),
   kind,
   name,

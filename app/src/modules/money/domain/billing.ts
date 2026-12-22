@@ -1,6 +1,6 @@
 // 카드 청구월, 청구액, 결제 여부(이체 누계를 오래된 청구월부터 차감) 계산
 
-import { addMonths, dayOf, monthOf } from './dates';
+import { addDays, addMonths, dayOf, monthOf } from './dates';
 import { effects } from './balance';
 import type { CardCycle, Transaction } from './types';
 
@@ -32,6 +32,19 @@ export function billingMonthOf(cycles: CardCycle[], date: string, cutoff = (m: s
     if (cutoff(month) >= date) return month;
   }
   throw new Error(`청구월을 찾지 못했습니다: ${date}`);
+}
+
+/**
+ * 시작일에 아직 결제되지 않은 청구월들: 결제일이 시작일 이후이고, 시작일 전에 쓴 돈이 들어가는 달.
+ * 보통 한두 달 (결제 15일·전월 말 마감, 시작 1/1 → 1월분 / 시작 1/20 → 2월분).
+ * 규칙이 없으면 시작월 하나
+ */
+export function openingMonths(cycles: CardCycle[], startDate: string): string[] {
+  if (cycles.length === 0) return [monthOf(startDate)];
+  const last = billingMonthOf(cycles, addDays(startDate, -1));
+  const months: string[] = [];
+  for (let m = addMonths(last, -3); m <= last; m = addMonths(m, 1)) if (payDate(cycles, m) >= startDate) months.push(m);
+  return months.length ? months : [last];
 }
 
 export interface Statement {

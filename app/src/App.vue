@@ -2,7 +2,7 @@
 import { computed, onMounted } from 'vue';
 import { getConnection } from './core/api';
 import { back, go, route } from './core/router';
-import { load, store } from './core/store';
+import { load, rows, store } from './core/store';
 import Settings from './core/views/Settings.vue';
 import Setup from './core/views/Setup.vue';
 import InputBar from './modules/money/components/InputBar.vue';
@@ -11,6 +11,8 @@ import TxEditor from './modules/money/components/TxEditor.vue';
 import Assets from './modules/money/views/Assets.vue';
 import History from './modules/money/views/History.vue';
 import Import from './modules/money/views/Import.vue';
+import Opening from './modules/money/views/Opening.vue';
+import Welcome from './modules/money/views/Welcome.vue';
 import Home from './modules/money/views/Home.vue';
 import Stats from './modules/money/views/Stats.vue';
 
@@ -21,9 +23,11 @@ const TABS = [
   { name: 'assets', label: '자산', view: Assets },
 ];
 
-const TITLES: Record<string, string> = { settings: '설정', import: '내역 가져오기' };
+const TITLES: Record<string, string> = { settings: '설정', import: '내역 가져오기', opening: '개시 잔액', welcome: '시작하기' };
 
-const page = computed(() => (getConnection() ? route.value[0] : 'setup'));
+/** 서버를 읽었는데 계좌가 하나도 없으면(보관한 것 포함) 첫 실행 안내. 연결 화면은 그대로 둔다 */
+const firstRun = computed(() => store.loaded && rows('accounts').length === 0 && route.value[0] !== 'setup');
+const page = computed(() => (!getConnection() ? 'setup' : firstRun.value ? 'welcome' : route.value[0]));
 const tab = computed(() => TABS.find((t) => t.name === page.value));
 const showInput = computed(() => page.value === 'home' || page.value === 'history');
 
@@ -36,7 +40,7 @@ onMounted(() => {
   <!-- 탭 화면은 아래 탭바가 어디인지 보여 주므로 글 제목 없이: 홈은 빈 띠(장면에 행성이 있다), 나머지 탭은 행성 표시. 하위 화면만 글 제목과 뒤로 가기 -->
   <van-nav-bar
     :title="tab ? '' : (TITLES[page ?? ''] ?? 'yark')"
-    :left-arrow="!tab && page !== 'setup'"
+    :left-arrow="!tab && page !== 'setup' && page !== 'welcome'"
     fixed
     placeholder
     :z-index="20"
@@ -57,6 +61,8 @@ onMounted(() => {
     <component :is="tab.view" v-else-if="tab" />
     <Settings v-else-if="page === 'settings'" />
     <Import v-else-if="page === 'import'" />
+    <Welcome v-else-if="page === 'welcome'" />
+    <Opening v-else-if="page === 'opening'" />
     <Setup v-else />
   </main>
 
