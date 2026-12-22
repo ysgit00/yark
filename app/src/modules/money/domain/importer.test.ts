@@ -246,3 +246,41 @@ it('적요만 있고 내용 칸이 없으면 적요가 내용', () => {
   const { rows } = parseStatement('거래일\t적요\t출금\t입금\n2027.01.02\t편의점\t1000\t0');
   expect(rows[0]).toMatchObject({ kind: '', desc: '편의점' });
 });
+
+describe('금액 칸 하나의 입출금 방향', () => {
+  const amounts = (t: string) => parseStatement(t).rows.map((r) => r.amount);
+
+  it('구분 칸의 입금·출금을 따른다 (부호가 있든 없든)', () => {
+    const t = (out: string, head = '구분') => `거래일시\t${head}\t거래금액\t내용\n2027.01.02\t입금\t50,000\t홍길동\n2027.01.03\t출금\t${out}\t식당`;
+    expect(amounts(t('9,000'))).toEqual([50000, -9000]);
+    expect(amounts(t('-9,000'))).toEqual([50000, -9000]);
+    expect(amounts(t('9,000', '입출금'))).toEqual([50000, -9000]);
+  });
+
+  it('구분이 없으면 잔액 증감으로 정하고, 알 수 없는 첫 행은 읽지 못한 줄로 알린다', () => {
+    const r = parseStatement('거래일\t내용\t금액\t잔액\n2027.01.04\t나\t9000\t141000\n2027.01.03\t가\t50000\t150000\n2027.01.02\t첫 행\t1000\t100000');
+    expect(r.rows.map((x) => x.amount)).toEqual([-9000, 50000]);
+    expect(r.skipped).toEqual([4]);
+  });
+
+  it('잔액으로 보아 부호가 원문 그대로면 첫 행도 그대로', () => {
+    expect(amounts('거래일\t내용\t금액\t잔액\n2027.01.02\t가\t50000\t150000\n2027.01.03\t나\t-9000\t141000')).toEqual([50000, -9000]);
+  });
+
+  it('카드 이용금액은 누적 잔액이 늘어도 사용', () => {
+    expect(amounts('이용일\t가맹점\t이용금액\t잔액\n2027.01.02\t가\t1000\t1000\n2027.01.03\t나\t2000\t3000')).toEqual([-1000, -2000]);
+  });
+});
+
+it('한글·띄어 쓴 날짜를 읽고, 연도가 없거나 없는 날짜는 읽지 못한 줄로 알린다', () => {
+  const { rows, skipped } = parseStatement(
+    '거래일\t내용\t출금\t입금\n2027년 1월 5일\t가\t1000\t0\n2027. 1. 6. 9:30\t나\t1000\t0\n01.05\t다\t1000\t0\n2027.13.45\t라\t1000\t0\n합계\t\t4000\t0',
+  );
+  expect(rows.map((r) => [r.date, r.time])).toEqual([['2027-01-05', null], ['2027-01-06', '09:30']]);
+  expect(skipped).toEqual([4, 5]);
+});
+
+it("카드의 '결제' 취소는 카드 대금이 아니라 음수 지출", () => {
+  const { rows } = parseStatement('이용일\t이용내역\t구분\t이용금액\n2027-01-04\t네이버페이 결제\t취소\t-5000');
+  expect(buildCandidates(rows, ctx({ sourceAccountId: 'cardC' }))[0]).toMatchObject({ status: 'new', draft: { type: 'expense', amount: -5000, accountId: 'cardC' } });
+});

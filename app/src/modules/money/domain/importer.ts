@@ -91,9 +91,9 @@ function classify(row: StatementRow, ctx: ImportContext): { draft: Draft; reason
   if (other) return transfer(other.id, `계좌 '${other.name}'`);
 
   // 3. 카드로 들어온 대금 납부·미리 입금은 제외: 은행에서는 여러 건을 묶어 한 번에 빠지므로 은행 내역의 이체가 기준.
-  //    (체크하면 결제계좌에서 온 이체로 저장) 그 밖에 들어온 돈은 결제 취소 → 아래에서 음수 지출
+  //    (체크하면 결제계좌에서 온 이체로 저장) 그 밖에 들어온 돈과 '취소'가 적힌 행은 결제 취소 → 아래에서 음수 지출
   const sourceAccount = ctx.accounts.find((a) => a.id === source);
-  if (sourceAccount && isCard(sourceAccount) && row.amount > 0 && /입금|결제|납부/.test(text)) {
+  if (sourceAccount && isCard(sourceAccount) && row.amount > 0 && /입금|결제|납부/.test(text) && !/취소/.test(text)) {
     const other = sourceAccount.linkedAccountId;
     if (other) return { ...transfer(other, '카드 대금은 은행 내역의 이체로 가져와요'), ignored: true };
   }

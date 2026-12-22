@@ -21,14 +21,14 @@ const draft = (input: string) => {
 describe('금액·날짜 토큰', () => {
   it.each([
     ['12000', 12000], ['12,000', 12000], ['12000원', 12000], ['3만', 30000], ['1.2만', 12000],
-    ['3만5천', 35000], ['4.5천', 4500], ['5천원', 5000], ['3개월', null], ['12/3', null], ['1,23', null],
+    ['3만5천', 35000], ['4.5천', 4500], ['5천원', 5000], ['만원', 10000], ['5백원', 500], ['1만2500원', 12500], ['3만5천5백원', 35500], ['3만2', null], ['만', null], ['3개월', null], ['12/3', null], ['1,23', null],
   ])('%s → %s', (token, expected) => expect(parseAmount(token)).toBe(expected));
 
   it.each([
     ['오늘', '2027-01-15'], ['어제', '2027-01-14'], ['그제', '2027-01-13'],
     ['1/3', '2027-01-03'], ['12.30', '2026-12-30'], // 미래 날짜는 작년
     ['3일', '2027-01-03'], ['20일', '2026-12-20'], // 미래 일자는 지난달
-    ['2027-01-02', '2027-01-02'], ['13/1', null], ['점심', null],
+    ['2027-01-02', '2027-01-02'], ['13/1', null], ['2027-13-45', null], ['2027-02-30', null], ['점심', null],
   ])('%s → %s', (token, expected) => expect(parseDate(token, ctx.today)).toBe(expected));
 });
 
@@ -141,4 +141,42 @@ describe('매수·매도', () => {
 
 describe('입금', () => {
   it('입금 = 수입 (정산 연결 후보가 된다)', () => expect(draft('민지 10000 입금')).toMatchObject({ type: 'income', amount: 10000, memo: '민지' }));
+});
+
+describe('띄어 쓴 금액·날짜, 조사', () => {
+  it.each([
+    ['점심 1만 2천원', 12000], ['점심 1만 2천 5백원', 12500], ['점심 1만 2000원', 12000], ['훠궈 3만 2명', 30000],
+  ])('%s → %s', (input, amount) => expect(draft(input).amount).toBe(amount));
+
+  it('N월 N일은 한 날짜', () => {
+    expect(draft('12월 3일 점심 12000')).toMatchObject({ date: '2026-12-03', memo: '점심' });
+    expect(draft('2027년 1월 3일 점심 12000')).toMatchObject({ date: '2027-01-03', memo: '점심' });
+    expect(draft('3월 회비 12000')).toMatchObject({ date: '2027-01-15', memo: '3월 회비' });
+  });
+
+  it('없는 날짜는 오늘로 넘기지 않고 알린다', () => expect(parse('2027-13-45 점심 9000', ctx).ok).toBe(false));
+
+  it('계좌·수단 뒤의 조사를 떼고 찾는다', () => {
+    expect(draft('점심 12000 C로')).toMatchObject({ accountId: 'cardC', memo: '점심' });
+    expect(draft('점심 12000 네페로 C카드로')).toMatchObject({ accountId: 'cardC', instrumentId: 'naverpay', memo: '점심' });
+    expect(draft('바로 12000').memo).toBe('바로');
+  });
+
+  it.each([
+    ['이체 10만 A에서 B로', 'bankA', 'bankB'], ['이체 10만 B로 A에서', 'bankA', 'bankB'], ['이체 10만 B로 A', 'bankA', 'bankB'],
+    ['이체 10만 B A에서', 'bankA', 'bankB'], ['이체 10만 C로', 'bankA', 'cardC'],
+    ['이체 10만 B에서 네페로', 'bankB', 'naverMoney'], ['이체 10만 네페에서 B로', 'naverMoney', 'bankB'],
+  ])('%s: %s → %s', (input, from, to) => expect(draft(input)).toMatchObject({ accountId: from, toAccountId: to }));
+
+  it('보내는 계좌만 적으면 받는 계좌를 추측하지 않는다', () => expect(parse('이체 10만 A에서', ctx).ok).toBe(false));
+
+  it('종목 이름의 숫자는 금액이 아니다', () => {
+    const h = (id: string, name: string): Holding => ({
+      id, accountId: 'bankA', name, symbol: null, quantity: 0, costBasis: null, manualValue: null, since: '2027-01-01', sortOrder: 0, archived: false,
+    });
+    const c = { ...ctx, holdings: [h('k', 'KODEX 200')] };
+    for (const s of ['매수 KODEX 200 3주 45000', '매수 3주 45000 KODEX 200'])
+      expect(parse(s, c)).toMatchObject({ ok: true, draft: { holdingId: 'k', amount: 45000, quantity: 3 } });
+    expect(parse('매수 KODEX 1주 200', c)).toMatchObject({ ok: true, draft: { amount: 200 } });
+  });
 });

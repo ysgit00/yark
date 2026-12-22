@@ -90,7 +90,7 @@ function openingTx(): Transaction {
 function analyze() {
   const result = parseStatement(text.value);
   if (result.error) return showToast(result.error);
-  if (!result.rows.length) return showToast('거래 행을 찾지 못했어요');
+  if (!result.rows.length) return showToast(result.skipped.length ? '날짜나 금액을 읽지 못했어요 (날짜에 연도가 있어야 해요)' : '거래 행을 찾지 못했어요');
   edits.clear();
   picked.clear();
   parsed.value = result;

@@ -26,7 +26,7 @@ const examples = computed(() => {
   const card = short(live.find((a) => a.type === 'credit_card'));
   const [bankA, bankB] = live.filter((a) => a.type === 'bank').map(short);
   const stock = holdings.value.find((h) => !h.archived && h.symbol && !h.symbol.startsWith('FUND:') && !h.symbol.startsWith('CASH:'));
-  // 종목 이름에서 숫자가 아닌 마지막 단어 (KODEX 200의 200은 금액으로 읽힌다)
+  // 종목 이름에서 숫자가 아닌 마지막 단어 (KODEX 200의 200만으로는 종목을 알아보기 어렵다)
   const stockWord = stock?.name.split(/\s+/).filter((w) => w.length >= 2 && !/^\d+$/.test(w)).pop();
   return [
     '점심 12000',

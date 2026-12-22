@@ -24,6 +24,9 @@ export function dayOf(month: string, day: DayOfMonth): string {
   return `${month}-${pad(day === 'end' ? last : Math.min(day, last))}`;
 }
 
+/** 달력에 있는 날짜인지 ('2027-13-45', '2027-02-30'은 아님) */
+export const isRealDate = (date: string) => addDays(date, 0) === date;
+
 export function addDays(date: string, n: number): string {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
   const t = new Date(Date.UTC(y, m - 1, d + n));
