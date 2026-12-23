@@ -15,6 +15,9 @@ import Opening from './modules/money/views/Opening.vue';
 import Welcome from './modules/money/views/Welcome.vue';
 import Home from './modules/money/views/Home.vue';
 import Stats from './modules/money/views/Stats.vue';
+import BookDetail from './modules/books/views/BookDetail.vue';
+import BookForm from './modules/books/views/BookForm.vue';
+import Shelf from './modules/books/views/Shelf.vue';
 import { searching } from './modules/money/useMoney';
 
 const TABS = [
@@ -24,7 +27,10 @@ const TABS = [
   { name: 'assets', label: '자산', view: Assets },
 ];
 
-const TITLES: Record<string, string> = { settings: '설정', import: '내역 가져오기', opening: '개시 잔액', welcome: '시작하기' };
+const TITLES: Record<string, string> = { settings: '설정', import: '내역 가져오기', opening: '개시 잔액', welcome: '시작하기', books: '책장' };
+
+/** #/books, #/books/new, #/books/<id>, #/books/<id>/edit */
+const bookView = computed(() => (!route.value[1] ? Shelf : route.value[1] === 'new' || route.value[2] === 'edit' ? BookForm : BookDetail));
 
 /** 서버를 읽었는데 계좌가 하나도 없으면(보관한 것 포함) 첫 실행 안내. 연결 화면은 그대로 둔다 */
 const firstRun = computed(() => store.loaded && rows('accounts').length === 0 && route.value[0] !== 'setup');
@@ -64,6 +70,7 @@ onMounted(() => {
     <Import v-else-if="page === 'import'" />
     <Welcome v-else-if="page === 'welcome'" />
     <Opening v-else-if="page === 'opening'" />
+    <component :is="bookView" v-else-if="page === 'books'" :key="route.join('/')" />
     <Setup v-else />
   </main>
 

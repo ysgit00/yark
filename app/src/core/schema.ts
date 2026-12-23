@@ -211,6 +211,25 @@ export const TABLES: Record<string, TableDef> = {
       { key: 'closed', label: '끝냄', type: 'boolean', default: false },
     ],
   },
+  books: {
+    name: 'books',
+    label: '책',
+    managed: false,
+    title: (r) => r.title,
+    fields: [
+      { key: 'title', label: '제목', type: 'text', default: '' },
+      { key: 'author', label: '저자', type: 'text' },
+      { key: 'pages', label: '쪽수', type: 'number' },
+      { key: 'status', label: '상태', type: 'enum', default: 'reading' },
+      { key: 'startedAt', label: '시작일', type: 'date' },
+      { key: 'finishedAt', label: '완독일', type: 'date' },
+      { key: 'currentPage', label: '현재 쪽', type: 'number', default: 0 },
+      { key: 'rating', label: '별점', type: 'number' },
+      { key: 'review', label: '감상평', type: 'text' },
+      { key: 'color', label: '책등 색', type: 'text' },
+      { key: 'createdAt', label: '생성', type: 'text', default: '' },
+    ],
+  },
 };
 
 export const SETTING_LABELS: Record<string, string> = {

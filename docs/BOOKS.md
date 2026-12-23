@@ -1,6 +1,6 @@
 # 독서 기록 기획안
 
-yark의 두 번째 모듈(`books`). 전체 원칙은 [PLAN.md](PLAN.md)를 따른다. **아직 만들지 않은 계획이다.**
+yark의 두 번째 모듈(`books`). 전체 원칙은 [PLAN.md](PLAN.md)를 따른다. 1·2단계(그림, 책장)는 만들었고 새 홈과 예스24 연동은 계획이다.
 
 ## 무엇을 하나
 - 책마다 시작일, 완독일, 현재 쪽, 별점, 짧은 감상평을 기록한다
@@ -91,7 +91,7 @@ yark의 두 번째 모듈(`books`). 전체 원칙은 [PLAN.md](PLAN.md)를 따�
  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
 (기체) 2026 · 로켓 · 11권 · 3,480km
  ...
-날짜 모름
+완독일 모름
  ...
 ```
 
@@ -126,12 +126,14 @@ app/src/
     pixel/ships.ts         기체 8개
     pixel/sky.ts           단계별 배경 두 층
     components/VoyageScene.vue
-    views/Shelf.vue, views/Book.vue
+    components/BookSpine.vue, StarRating.vue
+    components/BookActions.vue   쪽수 기록 창과 완독 창
+    views/Shelf.vue, BookDetail.vue, BookForm.vue
     useBooks.ts            store와 연결
 ```
 
 지금 코드에서 바꿀 곳:
-- **주소**: `#/home`이 새 홈이 되고 지금 홈은 `#/money`. 책장은 `#/books`, `#/books/<id>`
+- **주소**: `#/home`이 새 홈이 되고 지금 홈은 `#/money`. 책장은 `#/books`, `#/books/new`, `#/books/<id>`, `#/books/<id>/edit`
 - **`App.vue`**: 탭바·입력창·홈 버튼을 보일 화면을 다시 정한다
 - **`InputBar.vue`**: 탭바 높이(50px)만큼 띄워 놓았으므로 탭바가 없는 홈에서는 바닥에 붙인다
 - **`HomeHero.vue`**: 홈에서는 말풍선 대신 이동하고 할 일 개수를 보인다. 저장할 때 별이 날아가는 연출은 홈에서도 유지
@@ -149,8 +151,8 @@ app/src/
 - 아직 확인 못 함: 실제 API 응답, 쪽수가 비어 있는 비율
 
 ## 만드는 순서
-1. **기체와 배경 그림**: 8단계를 한 장에 모아 보고 고친다
-2. **책장**: 직접 입력, 쪽수 기록, 완독, 책장, 해별 비행선
+1. ✅ **기체와 배경 그림**: 8단계를 한 장에 모아 보고 고친다
+2. ✅ **책장**: 직접 입력, 쪽수 기록, 완독, 책장, 해별 비행선
 3. **새 홈**: 창 두 개, 주소와 탭 정리
 4. **예스24 검색**: 정보 채우기, 실제 책등과 표지
 
