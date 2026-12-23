@@ -78,7 +78,7 @@ export const TABLES: Record<string, TableDef> = {
     locked: (r, thisMonth) => Boolean(r.fromBillingMonth) && r.fromBillingMonth <= thisMonth,
     fields: [
       { key: 'accountId', label: '카드', type: 'ref', ref: 'accounts' },
-      { key: 'fromBillingMonth', label: '적용 시작 청구월', type: 'month' },
+      { key: 'fromBillingMonth', label: '적용 시작 청구월', type: 'month', default: '' },
       { key: 'payDay', label: '결제일', type: 'number', default: 14 },
       { key: 'cutoffMonthOffset', label: '마감 기준(-1=전월)', type: 'number', default: -1 },
       { key: 'cutoffDay', label: '마감일', type: 'day', default: 'end' },

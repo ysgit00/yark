@@ -13,7 +13,7 @@ import HomeHero from '../components/HomeHero.vue';
 import PixelIcon from '../../../core/pixel/PixelIcon.vue';
 import TxList from '../components/TxList.vue';
 import {
-  accountById, accounts, budget, cards, emptyDraft, holdings, openSettlements, saveTransaction, settlements, suggestions, today, transactions,
+  accountById, accounts, budget, cards, emptyDraft, holdings, newCyclePath, openSettlements, saveTransaction, settlements, suggestions, today, transactions,
 } from '../useMoney';
 
 // 받을 돈: 정산 대기 중인 사람별 남은 금액
@@ -32,6 +32,8 @@ async function closeSettlement(s: SettlementStatus) {
 
 const spent = computed(() => monthSummary(transactions.value, accounts.value, today.value.slice(0, 7)).expense);
 const recent = computed(() => transactions.value.slice(0, 5));
+/** 결제일을 몰라 카드값에 못 넣는 카드 */
+const noCycleCards = computed(() => cards.value.filter((c) => c.unscheduled));
 const visibleCards = computed(() => cards.value.filter((c) => c.dueThisMonth || c.dueNextMonth));
 const cardsThisMonth = computed(() => visibleCards.value.reduce((s, c) => s + c.dueThisMonth, 0));
 const cardsNextMonth = computed(() => visibleCards.value.reduce((s, c) => s + c.dueNextMonth, 0));
@@ -111,7 +113,11 @@ closeOnBack(() => valuing.value !== null, () => (valuing.value = null));
 
   <HomeHero />
 
-  <van-cell-group v-if="suggestions.length" inset title="할 일">
+  <van-cell-group v-if="suggestions.length || noCycleCards.length" inset title="할 일">
+    <van-cell
+      v-for="c in noCycleCards" :key="c.account.id" :title="`${c.account.name} 결제일 규칙 추가`" is-link center
+      :label="`갚을 금액 ${formatWon(c.unscheduled!)}이 카드값에 안 나와요`" @click="go(newCyclePath(c.account.id))"
+    />
     <van-cell v-for="s in suggestions" :key="s.key" :title="label(s)" :label="sub(s)" center>
       <template #value>
         <van-button v-if="s.kind === 'recurring'" size="mini" plain @click="skip(s)">건너뛰기</van-button>

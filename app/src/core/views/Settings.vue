@@ -4,7 +4,7 @@ import { confirmDialog } from '../backLayer';
 import { showToast } from 'vant';
 import { computed, reactive, watch } from 'vue';
 import { connectionLink, getConnection } from '../api';
-import { back, go, route } from '../router';
+import { back, go, hashParams, route } from '../router';
 import { SETTING_LABELS, TABLES, type Field, type Row } from '../schema';
 import { load, remove, rows, save, store, uuid } from '../store';
 import { today } from '../today';
@@ -63,8 +63,9 @@ watch(
   [def, rowId],
   () => {
     for (const k of Object.keys(form)) delete form[k];
+    const preset = isNew.value ? hashParams() : null; // 다른 화면에서 채워 보낸 값: new?accountId=…
     for (const f of fields.value) {
-      const v = current.value ? current.value[f.key] : (f.default ?? null);
+      const v = current.value ? current.value[f.key] : (preset?.get(f.key) ?? f.default ?? null);
       form[f.key] = f.type === 'list' ? (v ?? []).join(', ') : v;
     }
   },

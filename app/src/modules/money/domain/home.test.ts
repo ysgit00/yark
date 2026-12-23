@@ -64,3 +64,16 @@ describe('제안 카드', () => {
     ]);
   });
 });
+
+it('결제일 규칙이 없는 카드: 오류 없이 갚을 금액을 따로 알리고 가용 현금에서 뺀다', () => {
+  const txs = [
+    tx({ type: 'opening', amount: 100_000, accountId: 'bankA', date: '2027-01-01' }),
+    tx({ type: 'expense', amount: 30_000, accountId: 'cardC', date: '2027-01-03' }),
+    tx({ type: 'transfer', amount: 10_000, accountId: 'bankA', toAccountId: 'cardC', date: '2027-01-04' }),
+  ];
+  const cards = cardStatuses(accounts, cycles.filter((c) => c.accountId !== 'cardC'), txs, '2027-01-10');
+  expect(cards.find((c) => c.account.id === 'cardC')).toMatchObject({ dueThisMonth: 0, dueNextMonth: 0, unscheduled: 20_000 });
+  expect(cards.find((c) => c.account.id === 'cardD')!.unscheduled).toBeNull();
+  expect(cardPaymentSuggestions(cards, '2027-03-01')).toEqual([]);
+  expect(availableCash(accounts, cards, txs, '2027-01-10')).toBe(70_000);
+});

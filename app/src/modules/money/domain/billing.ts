@@ -4,7 +4,7 @@ import { addDays, addMonths, dayOf, monthOf } from './dates';
 import { effects } from './balance';
 import type { CardCycle, Transaction } from './types';
 
-/** 청구월에 적용되는 규칙: fromBillingMonth ≤ 청구월인 것 중 가장 최근. 첫 규칙 이전 달은 첫 규칙을 쓴다 */
+/** 규칙이 하나는 있어야 한다 (없는 카드는 cardStatuses가 미리 거른다). 청구월에 적용되는 규칙: fromBillingMonth ≤ 청구월인 것 중 가장 최근. 첫 규칙 이전 달은 첫 규칙을 쓴다 */
 export function ruleFor(cycles: CardCycle[], billingMonth: string): CardCycle {
   const sorted = [...cycles].sort((a, b) => a.fromBillingMonth.localeCompare(b.fromBillingMonth));
   if (sorted.length === 0) throw new Error('결제일 규칙이 없습니다');

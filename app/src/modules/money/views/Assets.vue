@@ -10,7 +10,7 @@ import { holdingValue, type Holding } from '../domain/holdings';
 import { isCard, isDebt, type Account } from '../domain/types';
 import { openNew } from '../editor';
 import { formatWon } from '../format';
-import { accounts, balanceMap, cards, emptyDraft, holdingMap, holdings, positions, priceMap, saveTransaction, staleList, today } from '../useMoney';
+import { accounts, balanceMap, cards, emptyDraft, holdingMap, holdings, newCyclePath, positions, priceMap, saveTransaction, staleList, today } from '../useMoney';
 import PixelIcon from '../../../core/pixel/PixelIcon.vue';
 
 const active = computed(() => accounts.value.filter((a) => !a.archived));
@@ -63,6 +63,7 @@ const groups = computed(() => [
 ].filter((g) => g.items.length));
 const netWorth = computed(() => active.value.reduce((sum, a) => sum + total(a), 0));
 const cardDue = (a: Account) => cards.value.find((c) => c.account.id === a.id);
+const noCycle = (a: Account) => cardDue(a)?.unscheduled != null;
 
 // 계좌를 누르면 정보만 보여 주고, 고치는 일은 버튼을 눌러야 시작한다
 const selected = ref<Account | null>(null);
@@ -139,7 +140,8 @@ closeOnBack(() => adjusting.value, () => (adjusting.value = false));
           예수금 {{ formatWon(balance(a)) }}<template v-if="gain(held(a))">
             · <span :class="gain(held(a))!.amount >= 0 ? 'up' : 'down'">{{ pct(gain(held(a))!.rate) }}</span></template>
         </div>
-        <div v-if="cardDue(a)" class="muted">
+        <div v-if="noCycle(a)" class="down small">결제일 규칙이 없어요</div>
+        <div v-else-if="cardDue(a)" class="muted">
           이번 달 {{ formatWon(cardDue(a)!.dueThisMonth) }} · 다음 달 {{ formatWon(cardDue(a)!.dueNextMonth) }}
         </div>
       </template>
@@ -184,6 +186,7 @@ closeOnBack(() => adjusting.value, () => (adjusting.value = false));
       </div>
       <div class="dialog-actions">
         <van-button v-if="selected.type === 'brokerage'" size="small" type="primary" class="wide" @click="tradeFor(selected)">매수·매도 기록</van-button>
+        <van-button v-if="noCycle(selected)" size="small" type="primary" class="wide" @click="replace(newCyclePath(selected.id))">결제일 규칙 추가</van-button>
         <van-button size="small" @click="startAdjust">잔액 맞추기</van-button>
         <van-button size="small" @click="editInfo(selected)">정보 수정</van-button>
       </div>
@@ -207,6 +210,7 @@ closeOnBack(() => adjusting.value, () => (adjusting.value = false));
 .hero__label { color: var(--van-text-color-2); font-size: 13px; }
 .hero__value { font-size: 28px; font-weight: 700; margin-top: 4px; }
 .muted { color: var(--van-text-color-3); font-size: 12px; }
+.small { font-size: 12px; }
 .add { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
 .balance { padding: 0 16px; font-size: 13px; }
 .balance__row { display: flex; justify-content: space-between; padding: 4px 0; }
