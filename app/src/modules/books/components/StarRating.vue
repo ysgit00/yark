@@ -25,7 +25,7 @@ const pick = (v: number) => emit('update:modelValue', v === props.modelValue ? n
 .stars { display: inline-flex; gap: 4px; }
 .star { position: relative; display: block; }
 .star__empty { color: var(--line); }
-.star__fill { position: absolute; left: 0; top: 0; overflow: hidden; color: var(--pink); }
+.star__fill { position: absolute; left: 0; top: 0; overflow: hidden; color: var(--star, var(--pink)); }
 .half { position: absolute; left: -2px; top: -8px; bottom: -8px; width: calc(50% + 2px); padding: 0; border: 0; background: none; }
 .half.right { left: 50%; }
 </style>

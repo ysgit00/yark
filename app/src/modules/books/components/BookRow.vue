@@ -20,7 +20,7 @@ const color = computed(() => spineOf(props.book));
       <span v-if="byline(book)" class="muted author">{{ byline(book) }}</span>
       <span class="foot muted">
         <span>{{ dateRange(book) }}</span>
-        <span v-if="book.rating" class="rating"><StarRating :model-value="book.rating" readonly :size="12" />{{ book.rating }}</span>
+        <StarRating v-if="book.rating" :model-value="book.rating" readonly :size="12" class="rating" />
       </span>
     </span>
   </button>
@@ -37,6 +37,5 @@ const color = computed(() => spineOf(props.book));
 .author { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .muted { font-size: 12px; color: var(--ink-2); }
 .foot { display: flex; justify-content: space-between; gap: 8px; }
-.rating { display: inline-flex; align-items: center; gap: 5px; }
-.rating :deep(.stars) { gap: 1px; }
+.rating { --star: #8468e8; gap: 1px; }
 </style>

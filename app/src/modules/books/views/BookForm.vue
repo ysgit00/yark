@@ -79,7 +79,7 @@ async function del() {
       </van-cell>
     </van-cell-group>
     <div class="actions"><van-button block type="primary" native-type="submit">저장</van-button></div>
-    <button v-if="saved" type="button" class="delete" @click="del">이 책 삭제</button>
+    <button v-if="saved" type="button" class="delete" @click="del">삭제</button>
   </form>
 </template>
 

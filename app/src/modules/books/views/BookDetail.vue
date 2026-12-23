@@ -18,7 +18,7 @@ const actions = ref<InstanceType<typeof BookActions>>();
   <div v-if="!book" class="empty">책을 찾을 수 없어요</div>
   <template v-else>
     <div class="head" :class="{ wide: book.itemId }">
-      <van-button size="small" class="edit" aria-label="수정" @click="go(`books/${book.id}/edit`)"><PixelIcon name="edit" :size="18" /></van-button>
+      <van-button size="small" class="edit" aria-label="수정" @click="go(`books/${book.id}/edit`)"><PixelIcon name="edit" :size="20" /></van-button>
       <div class="head__book">
         <BookSpine :book="book" original tabindex="-1" />
         <img v-if="book.itemId" :src="coverUrl(book.itemId)" alt="표지" class="cover" />
