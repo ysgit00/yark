@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { accounts as base, instruments, tx } from './fixtures';
-import { cardUsage, categoryBreakdown, monthlyTrend, monthSummary } from './stats';
+import { averageExpense, cardUsage, categoryBreakdown, inMonth, monthlyTrend, monthSummary, summarize, yearRange, yearTrend } from './stats';
 import type { Account } from './types';
 
 const accounts: Account[] = [
@@ -40,7 +40,7 @@ describe('통계', () => {
   });
 
   it('카테고리별: 금액 큰 순, 지난달 금액, 비율은 양수 카테고리 합계 기준, 환급이 더 큰 카테고리는 맨 아래', () => {
-    const rows = categoryBreakdown(txs, '2027-02');
+    const rows = categoryBreakdown(txs, inMonth('2027-02'), inMonth('2027-01'));
     expect(rows.map((r) => [r.categoryId, r.amount, r.previous])).toEqual([
       ['food', 15_000, 20_000],
       ['cafe', 4_500, 9_000],
@@ -51,7 +51,7 @@ describe('통계', () => {
   });
 
   it('카드별: 신용카드·후불은 계좌, 체크카드는 결제수단. 정산으로 받은 돈은 빼고 환불은 차감', () => {
-    expect(cardUsage(txs, accounts, instruments, '2027-02').map((r) => [r.kind, r.id, r.amount, r.previous])).toEqual([
+    expect(cardUsage(txs, accounts, instruments, inMonth('2027-02'), inMonth('2027-01')).map((r) => [r.kind, r.id, r.amount, r.previous])).toEqual([
       ['account', 'cardC', 30_000, 20_000],
       ['instrument', 'checkA', 4_500, 9_000],
       ['account', 'transit', -3_000, 0],
@@ -61,5 +61,34 @@ describe('통계', () => {
   it('월별 추이: 최근 N개월, 시작 달 이전은 뺀다', () => {
     const trend = monthlyTrend(txs, accounts, '2027-02', 6, '2027-01-01');
     expect(trend.map((t) => [t.month, t.expense])).toEqual([['2027-01', 29_000], ['2027-02', 16_500]]);
+  });
+});
+
+describe('연간 통계', () => {
+  it('그 해의 달을 모두 더하고, 추이는 빈 달까지 12칸', () => {
+    const { period } = yearRange('2027', '2027-03-10', '2027-01-01');
+    expect(summarize([...txs, tx({ type: 'expense', amount: 7, accountId: 'bankA', date: '2026-12-31' })], accounts, period))
+      .toEqual({ income: 3_000_000, expense: 45_500, saving: 300_000, left: 2_654_500 });
+    const trend = yearTrend(txs, accounts, '2027');
+    expect(trend).toHaveLength(12);
+    expect(trend.slice(0, 3).map((t) => [t.month, t.expense])).toEqual([['2027-01', 29_000], ['2027-02', 16_500], ['2027-03', 0]]);
+  });
+
+  it('월평균은 다 기록한 달만: 진행 중인 달과 중간에 시작한 달은 뺀다', () => {
+    expect(yearRange('2027', '2027-03-10', '2027-01-01').fullMonths).toEqual(['2027-01', '2027-02']);
+    expect(yearRange('2027', '2027-03-10', '2027-01-15').fullMonths).toEqual(['2027-02']);
+    expect(yearRange('2027', '2029-03-10', '2020-01-01').fullMonths).toHaveLength(12);
+    const march = tx({ type: 'expense', amount: 999_999, accountId: 'bankA', date: '2027-03-02', categoryId: 'food' });
+    const avg = averageExpense([...txs, march], ['2027-01', '2027-02'])!;
+    expect(avg.total).toBe(22_750);
+    expect(avg.byCategory.get('food')).toBe(17_500); // (20,000 + 15,000) / 2
+    expect(averageExpense(txs, [])).toBeNull();
+  });
+
+  it('작년 비교는 같은 날짜까지, 작년 1월 1일부터 기록했을 때만', () => {
+    const now = yearRange('2027', '2027-03-10', '2026-01-01').previous!;
+    expect(['2026-01-01', '2026-03-10', '2026-03-11', '2025-12-31'].map(now)).toEqual([true, true, false, false]);
+    expect(yearRange('2027', '2028-03-10', '2026-01-01').previous!('2026-12-31')).toBe(true);
+    expect(yearRange('2027', '2027-03-10', '2026-01-02').previous).toBeNull();
   });
 });
