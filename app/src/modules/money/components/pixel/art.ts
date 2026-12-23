@@ -1,36 +1,7 @@
-// 픽셀 그림: 도트 판에 색을 칠하고, 같은 색이 이어진 가로 구간을 SVG path로 묶는다
+// 홈 그림: 행성과 배경 장면
 import type { Sky, Surface } from '../../domain/planet';
-
+import { Canvas } from '../../../../core/pixel/canvas';
 import type { Art } from '../../../../core/pixel/PixelArt.vue';
-
-class Canvas {
-  readonly g: (string | null)[][];
-  constructor(readonly W: number, readonly H: number) {
-    this.g = Array.from({ length: H }, () => Array<string | null>(W).fill(null));
-  }
-  put(x: number, y: number, c: string | null, round = Math.floor) {
-    x = round(x);
-    y = round(y);
-    if (x >= 0 && x < this.W && y >= 0 && y < this.H) this.g[y]![x] = c;
-  }
-  get(x: number, y: number) {
-    return this.g[y]?.[x] ?? null;
-  }
-  toArt(): Art {
-    const byColor = new Map<string, string>();
-    this.g.forEach((row, y) => {
-      let x = 0;
-      while (x < this.W) {
-        const c = row[x];
-        if (!c) { x++; continue; }
-        const s = x;
-        while (x < this.W && row[x] === c) x++;
-        byColor.set(c, (byColor.get(c) ?? '') + `M${s} ${y}h${x - s}v1h-${x - s}z`);
-      }
-    });
-    return { width: this.W, height: this.H, layers: [...byColor].map(([fill, d]) => ({ fill, d })) };
-  }
-}
 
 // ── 행성 ───────────────────────────────────────────────
 const SURFACES: Record<Surface, { body: string; shade: string; hi: string; band: string; edge: string }> = {
