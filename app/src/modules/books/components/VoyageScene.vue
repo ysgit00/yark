@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 비행선 장면: 멈춘 하늘 + 흐르는 가까운 배경 + 기체. on이면(읽는 중인 책이 있으면) 불이 켜지고 배경이 흐른다
+// 비행선 장면: 멈춘 하늘 + 흐르는 가까운 배경 + 기체. 평소에는 천천히 떠가고, on이면(읽는 중인 책이 있으면) 불이 켜지고 빨라진다
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import PixelArt from '../../../core/pixel/PixelArt.vue';
 import { drawShip, frameMs, POSES, SHIP_DOTS } from '../pixel/ships';
@@ -53,9 +53,12 @@ const shipStyle = computed(() => {
 .ship { position: absolute; }
 .ship > * { position: absolute; left: 0; top: 0; }
 .frame1 { visibility: hidden; }
-.on .near { animation: flow 14s linear infinite; }
-.on .near.down { animation: flow-down 9s linear infinite; }
-.on .ship { animation: bob 2.4s steps(3) infinite alternate; }
+.near { animation: flow 45s linear infinite; }
+.near.down { animation: flow-down 30s linear infinite; }
+.ship { animation: bob 4s steps(4) infinite alternate; }
+.on .near { animation-duration: 14s; }
+.on .near.down { animation-duration: 9s; }
+.on .ship { animation-duration: 2.4s; }
 .on .frame0 { animation: swap var(--ms) steps(1) infinite; }
 .on .frame1 { animation: swap var(--ms) steps(1) calc(var(--ms) / -2) infinite; }
 @keyframes flow { to { transform: translateX(calc(var(--w) * -1)); } }

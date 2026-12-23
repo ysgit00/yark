@@ -22,6 +22,7 @@ import { ALL, listOf, periodsOf, UNDATED } from '../domain/shelf';
 import { voyageOf } from '../domain/voyage';
 import { drawShip, SHIP_DOTS } from '../pixel/ships';
 import { books, formatNumber, shelves, thisYear } from '../useBooks';
+import { coverUrl } from '../yes24';
 
 const actions = ref<InstanceType<typeof BookActions>>();
 const percent = (page: number, pages: number | null) => (pages ? Math.min(100, (page / pages) * 100) : 0);
@@ -62,6 +63,7 @@ const count = computed(() => groups.value.reduce((n, g) => n + g.books.length, 0
   <section v-if="shelves.reading.length" class="reading">
     <div class="section-title">읽는 중</div>
     <div v-for="b in shelves.reading" :key="b.id" class="now px-box">
+      <img v-if="b.itemId" :src="coverUrl(b.itemId)" alt="" class="now__cover" />
       <button type="button" class="now__info" @click="open(b.id)">
         <span class="now__title">{{ b.title }}</span>
         <span v-if="b.author" class="muted">{{ b.author }}</span>
@@ -84,18 +86,19 @@ const count = computed(() => groups.value.reduce((n, g) => n + g.books.length, 0
       <button type="button" :class="{ on: !asList }" :aria-pressed="!asList" @click="show(false)">책장</button>
       <button type="button" :class="{ on: asList }" :aria-pressed="asList" @click="show(true)">목록</button>
     </div>
-    <van-button size="small" type="primary" class="add" aria-label="책 추가" @click="go('books/new')"><PixelIcon name="plus" :size="14" /></van-button>
+    <van-button size="small" type="primary" class="add" aria-label="책 추가" @click="go('books/new')"><span class="btn-row"><PixelIcon name="plus" :size="14" />추가</span></van-button>
   </div>
 
-  <header class="head">
+  <header class="head px-box">
     <template v-if="voyage && ship">
-      <PixelArt :art="ship" :width="SHIP_DOTS.width * 0.5" :height="SHIP_DOTS.height * 0.5" class="head__ship" />
+      <PixelArt :art="ship" :width="(SHIP_DOTS.width * 2) / 3" :height="(SHIP_DOTS.height * 2) / 3" class="head__ship" />
       <div>
         <div class="head__title">{{ voyage.name }}</div>
-        <div class="muted">{{ voyage.count }}권 · {{ formatNumber(voyage.km) }}km<template v-if="period === thisYear && voyage.remaining"> · 다음 기체까지 {{ voyage.remaining }}권</template></div>
+        <div class="muted">{{ voyage.count }}권 · {{ formatNumber(voyage.km) }}km</div>
+        <div v-if="period === thisYear && voyage.remaining" class="muted">다음 기체까지 {{ voyage.remaining }}권</div>
       </div>
     </template>
-    <div v-else class="head__count muted">{{ count }}권</div>
+    <div v-else class="head__title head__count">{{ label(period) }} · {{ count }}권</div>
   </header>
 
   <div v-if="!asList" class="shelf"><BookSpine v-for="b in shelf" :key="b.id" :book="b" @click="open(b.id)" /></div>
@@ -113,20 +116,23 @@ const count = computed(() => groups.value.reduce((n, g) => n + g.books.length, 0
 .muted { color: var(--ink-2); font-size: 12px; }
 .section-title { padding: 16px 16px 8px; font-size: 12px; }
 .now { display: flex; align-items: center; gap: 12px; margin: 0 16px 12px; padding: 12px; }
+.now__cover { flex: none; width: 48px; height: 70px; object-fit: cover; box-shadow: 0 0 0 1.5px var(--ink); }
 .now__info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
 .now__title { font-family: var(--title-font); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .now .van-button { flex: none; }
 .bar { height: 10px; background: #efe6ff; box-shadow: inset 0 0 0 2px var(--ink); overflow: hidden; }
 .bar__fill { display: block; height: 100%; background: repeating-linear-gradient(90deg, var(--mint) 0 6px, #a8f0e4 6px 8px); }
-.tools { display: flex; align-items: center; gap: 10px; padding: 14px 16px 0; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px 0; }
 .period { display: flex; align-items: center; gap: 2px; margin-right: auto; }
-.period .van-button { width: 32px; height: 32px; padding: 0; }
+.period .van-button { width: 32px; height: 36px; padding: 0; }
+.tools .seg button { height: 36px; }
 .period__label { min-width: 68px; height: 32px; padding: 0 4px; border: 0; background: none; color: inherit; font-family: var(--title-font); font-size: 14px; text-align: center; text-align-last: center; appearance: none; cursor: pointer; }
-.add { width: 36px; height: 32px; padding: 0; }
-.head { display: flex; align-items: center; gap: 4px; min-height: 55px; padding: 6px 16px 4px 6px; }
+.add { height: 36px; padding: 0 12px; font-size: 13px; }
+.head { display: flex; align-items: center; gap: 10px; margin: 12px 16px 8px; padding: 6px 12px 6px 8px; }
 .head__ship { flex: none; }
-.head__title { font-family: var(--title-font); font-size: 14px; margin-bottom: 3px; }
-.head__count { padding-left: 10px; }
+.head__title { font-family: var(--title-font); font-size: 14px; }
+.head .muted { margin-top: 4px; }
+.head__count { padding: 8px 6px; }
 .list { margin: 0 16px 4px; }
 .empty { margin: 0; padding: 16px; text-align: center; }
 /* 한 줄 = 책 183px + 선반 9px + 위 여백 12px. 책이 넘쳐 줄이 바뀌면 선반도 이어서 그린다 */

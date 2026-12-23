@@ -88,6 +88,12 @@ body {
 .van-cell-group__title { color: var(--ink); }
 
 /* 젤리 버튼 */
+/* 외곽선은 box-shadow로 그리므로 Vant의 1px 테두리는 없앤다 (남기면 외곽선 바깥에 색 띠가 보인다) */
+.van-button,
+.van-button--primary,
+.van-button--default,
+.van-button--plain,
+.van-button--danger { border: 0; }
 .van-button { font-family: var(--van-base-font); }
 .van-button--primary {
   background: linear-gradient(180deg, #ff8cc0, var(--pink));
@@ -98,7 +104,6 @@ body {
   background: linear-gradient(180deg, #fff, #e6e0fa);
   color: var(--ink);
   box-shadow: inset 0 0 0 2px var(--ink), inset 0 -3px 0 #c9b8f5;
-  border-color: transparent;
 }
 .van-button--danger { box-shadow: inset 0 0 0 2px var(--ink), inset 0 -3px 0 #a3172e; }
 .van-button:active { filter: brightness(0.95); }
