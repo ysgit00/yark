@@ -130,14 +130,16 @@ closeOnBack(() => editingCats.value, () => (editingCats.value = false));
 </script>
 
 <template>
-  <div class="mode" role="group" aria-label="통계 단위">
-    <button type="button" :aria-pressed="!year" :class="{ on: !year }" @click="leaveYear">월</button>
-    <button type="button" :aria-pressed="!!year" :class="{ on: !!year }" @click="!year && showYear()">연</button>
-  </div>
-  <div class="month">
-    <van-button size="small" :aria-label="year ? '이전 해' : '이전 달'" :disabled="!canGoBack" @click="move(-1)"><PixelIcon name="left" :size="12" /></van-button>
-    <span class="month__label">{{ year ? `${year}년` : label(month) }}</span>
-    <van-button size="small" :aria-label="year ? '다음 해' : '다음 달'" :disabled="!!year && year >= thisYear" @click="move(1)"><PixelIcon name="right" :size="12" /></van-button>
+  <div class="period">
+    <div class="month">
+      <van-button size="small" :aria-label="year ? '이전 해' : '이전 달'" :disabled="!canGoBack" @click="move(-1)"><PixelIcon name="left" :size="12" /></van-button>
+      <span class="month__label">{{ year ? `${year}년` : label(month) }}</span>
+      <van-button size="small" :aria-label="year ? '다음 해' : '다음 달'" :disabled="!!year && year >= thisYear" @click="move(1)"><PixelIcon name="right" :size="12" /></van-button>
+    </div>
+    <div class="mode" role="group" aria-label="통계 단위">
+      <button type="button" :aria-pressed="!year" :class="{ on: !year }" @click="leaveYear">월</button>
+      <button type="button" :aria-pressed="!!year" :class="{ on: !!year }" @click="!year && showYear()">연</button>
+    </div>
   </div>
 
   <section class="summary" :class="{ static: year }">
@@ -238,11 +240,13 @@ closeOnBack(() => editingCats.value, () => (editingCats.value = false));
 </template>
 
 <style scoped>
-.mode { display: flex; justify-content: center; padding-top: 12px; }
-.mode button { width: 64px; height: 32px; border: 0; background: #fff; color: var(--ink-2); font: inherit; font-size: 13px; box-shadow: inset 0 0 0 2px var(--ink); cursor: pointer; }
+.period { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; }
+.mode { display: flex; }
+.mode button { width: 40px; height: 32px; border: 0; background: #fff; color: var(--ink-2); font: inherit; font-size: 13px; box-shadow: inset 0 0 0 2px var(--ink), inset 0 -5px 0 #c9b8f5; cursor: pointer; }
 .mode button + button { margin-left: -2px; }
-.mode button.on { background: var(--pink); color: var(--ink); }
-.month { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 12px; }
+/* 고른 쪽은 눌린 버튼처럼 그늘이 위로 */
+.mode button.on { background: var(--pink); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink), inset 0 5px 0 #d9408a; }
+.month { display: flex; align-items: center; gap: 8px; }
 .month__label { font-family: var(--title-font); font-size: 14px; min-width: 100px; text-align: center; }
 .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 16px 4px; }
 .summary__item { cursor: pointer; background: #fff; box-shadow: inset 0 0 0 2px var(--ink); padding: 12px; }
