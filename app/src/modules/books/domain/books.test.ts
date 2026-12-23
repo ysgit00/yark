@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { authorNames, bookError, pageError, tidy } from './edit';
-import { shelvesOf, spineOf, spineWidth, SPINES } from './shelf';
+import { ALL, dateRange, listOf, periodsOf, shelvesOf, spineOf, spineWidth, SPINES, UNDATED } from './shelf';
 import type { Book } from './types';
 import { stageOf, voyageOf } from './voyage';
 
@@ -37,6 +37,30 @@ describe('책장', () => {
     const s = shelvesOf([a!, b!, c!, d!], '2027');
     expect(s.years.map((y) => [y.year, y.books.map((x) => x.id)])).toEqual([['2027', []], ['2026', [b!.id, a!.id]], ['2025', [c!.id]]]);
     expect(s.undated).toEqual([d]);
+  });
+
+  it('기간은 최근 해부터, 전체는 목록에서만, 완독일 모름은 그런 책이 있을 때만', () => {
+    const s = shelvesOf([done('2025-03-03')], '2027');
+    expect(periodsOf(s, false)).toEqual(['2027', '2025']);
+    expect(periodsOf(shelvesOf([done(null)], '2027'), true)).toEqual([ALL, '2027', UNDATED]);
+  });
+
+  it('목록은 최근에 완독한 책이 위', () => {
+    const [a, b, c, d] = [done('2026-05-02'), done('2026-01-01'), done('2025-03-03'), done(null)];
+    const s = shelvesOf([a!, b!, c!, d!], '2027');
+    expect(listOf(s, ALL)).toEqual([{ period: '2026', books: [a, b] }, { period: '2025', books: [c] }, { period: UNDATED, books: [d] }]);
+    expect(listOf(s, '2025')).toEqual([{ period: '2025', books: [c] }]);
+    expect(listOf(s, '2027')).toEqual([]);
+  });
+
+  it('읽은 기간', () => {
+    const range = (startedAt: string | null, finishedAt: string | null) => dateRange({ startedAt, finishedAt });
+    expect(range('2026-11-23', '2026-12-07')).toBe('11.23 ~ 12.7');
+    expect(range('2025-12-11', '2026-02-23')).toBe('25.12.11 ~ 2.23');
+    expect(range('2026-06-08', '2026-06-08')).toBe('6.8');
+    expect(range(null, '2026-06-08')).toBe('6.8');
+    expect(range('2026-06-08', null)).toBe('26.6.8 ~');
+    expect(range(null, null)).toBe('');
   });
 
   it('읽는 중인 책은 최근에 시작한 것부터', () => {

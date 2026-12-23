@@ -1,30 +1,68 @@
+<script lang="ts">
+import { ref } from 'vue';
+
+// 책 화면에 다녀와도 보던 해가 그대로이도록 화면 밖에 둔다. null이면 올해
+const picked = ref<string | null>(null);
+const VIEW_KEY = 'yark:books-view';
+const asList = ref(localStorage.getItem(VIEW_KEY) === 'list');
+/** 책을 열 때의 스크롤 위치. 돌아오면 한 번 되돌린다 */
+let leftAt = 0;
+</script>
+
 <script setup lang="ts">
-// 책장(#/books): 읽는 중 + 해마다 한 칸. 칸 제목의 기체가 그해의 비행 기록이다
-import { computed, ref } from 'vue';
+// 책장(#/books): 읽는 중 + 고른 해의 책. 책장(책등)이나 목록으로 본다
+import { computed, nextTick, onMounted } from 'vue';
 import PixelArt from '../../../core/pixel/PixelArt.vue';
 import PixelIcon from '../../../core/pixel/PixelIcon.vue';
 import { go } from '../../../core/router';
 import BookActions from '../components/BookActions.vue';
+import BookRow from '../components/BookRow.vue';
 import BookSpine from '../components/BookSpine.vue';
+import { ALL, listOf, periodsOf, UNDATED } from '../domain/shelf';
 import { voyageOf } from '../domain/voyage';
 import { drawShip, SHIP_DOTS } from '../pixel/ships';
-import { books, formatNumber, shelves } from '../useBooks';
+import { books, formatNumber, shelves, thisYear } from '../useBooks';
 
 const actions = ref<InstanceType<typeof BookActions>>();
-const years = computed(() =>
-  shelves.value.years.map((y) => {
-    const voyage = voyageOf(books.value, y.year);
-    return { ...y, voyage, ship: drawShip(voyage.stage) };
-  }),
-);
 const percent = (page: number, pages: number | null) => (pages ? Math.min(100, (page / pages) * 100) : 0);
+
+const periods = computed(() => periodsOf(shelves.value, asList.value));
+/** 고른 기간이 없어졌으면(책을 지웠거나, 전체를 보다 책장으로 바꿨거나) 올해 */
+const period = computed({
+  get: () => (picked.value && periods.value.includes(picked.value) ? picked.value : thisYear.value),
+  set: (p) => (picked.value = p),
+});
+const index = computed(() => periods.value.indexOf(period.value));
+const move = (n: number) => (period.value = periods.value[index.value + n]!);
+const label = (p: string) => (p === ALL ? '전체' : p === UNDATED ? '완독일 모름' : `${p}년`);
+function show(list: boolean) {
+  asList.value = list;
+  localStorage.setItem(VIEW_KEY, list ? 'list' : 'shelf');
+}
+
+function open(id: string) {
+  leftAt = window.scrollY;
+  go(`books/${id}`);
+}
+onMounted(async () => {
+  const y = leftAt;
+  leftAt = 0;
+  await nextTick();
+  if (y) window.scrollTo(0, y);
+});
+
+const groups = computed(() => listOf(shelves.value, period.value));
+const shelf = computed(() => (period.value === UNDATED ? shelves.value.undated : shelves.value.years.find((y) => y.year === period.value)?.books ?? []));
+const voyage = computed(() => (/^\d/.test(period.value) ? voyageOf(books.value, period.value) : null));
+const ship = computed(() => voyage.value && drawShip(voyage.value.stage));
+const count = computed(() => groups.value.reduce((n, g) => n + g.books.length, 0));
 </script>
 
 <template>
   <section v-if="shelves.reading.length" class="reading">
     <div class="section-title">읽는 중</div>
     <div v-for="b in shelves.reading" :key="b.id" class="now px-box">
-      <button type="button" class="now__info" @click="go(`books/${b.id}`)">
+      <button type="button" class="now__info" @click="open(b.id)">
         <span class="now__title">{{ b.title }}</span>
         <span v-if="b.author" class="muted">{{ b.author }}</span>
         <span v-if="b.pages" class="bar"><span class="bar__fill" :style="{ width: `${percent(b.currentPage, b.pages)}%` }" /></span>
@@ -34,23 +72,40 @@ const percent = (page: number, pages: number | null) => (pages ? Math.min(100, (
     </div>
   </section>
 
-  <section v-for="y in years" :key="y.year" class="year">
-    <header class="year__head">
-      <PixelArt :art="y.ship" :width="SHIP_DOTS.width * 0.5" :height="SHIP_DOTS.height * 0.5" class="year__ship" />
+  <div class="tools">
+    <div class="period">
+      <van-button size="small" aria-label="이전 해" :disabled="index >= periods.length - 1" @click="move(1)"><PixelIcon name="left" :size="12" /></van-button>
+      <select v-model="period" class="period__label" aria-label="기간">
+        <option v-for="p in periods" :key="p" :value="p">{{ label(p) }}</option>
+      </select>
+      <van-button size="small" aria-label="다음 해" :disabled="index <= 0" @click="move(-1)"><PixelIcon name="right" :size="12" /></van-button>
+    </div>
+    <div class="seg" role="group" aria-label="보기">
+      <button type="button" :class="{ on: !asList }" :aria-pressed="!asList" @click="show(false)">책장</button>
+      <button type="button" :class="{ on: asList }" :aria-pressed="asList" @click="show(true)">목록</button>
+    </div>
+    <van-button size="small" type="primary" class="add" aria-label="책 추가" @click="go('books/new')"><PixelIcon name="plus" :size="14" /></van-button>
+  </div>
+
+  <header class="head">
+    <template v-if="voyage && ship">
+      <PixelArt :art="ship" :width="SHIP_DOTS.width * 0.5" :height="SHIP_DOTS.height * 0.5" class="head__ship" />
       <div>
-        <div class="year__title">{{ y.year }} · {{ y.voyage.name }}</div>
-        <div class="muted">{{ y.voyage.count }}권 · {{ formatNumber(y.voyage.km) }}km<template v-if="y === years[0] && y.voyage.remaining"> · 다음 기체까지 {{ y.voyage.remaining }}권</template></div>
+        <div class="head__title">{{ voyage.name }}</div>
+        <div class="muted">{{ voyage.count }}권 · {{ formatNumber(voyage.km) }}km<template v-if="period === thisYear && voyage.remaining"> · 다음 기체까지 {{ voyage.remaining }}권</template></div>
       </div>
-    </header>
-    <div class="shelf"><BookSpine v-for="b in y.books" :key="b.id" :book="b" @click="go(`books/${b.id}`)" /></div>
-  </section>
+    </template>
+    <div v-else class="head__count muted">{{ count }}권</div>
+  </header>
 
-  <section v-if="shelves.undated.length" class="year">
-    <div class="section-title">완독일 모름</div>
-    <div class="shelf"><BookSpine v-for="b in shelves.undated" :key="b.id" :book="b" @click="go(`books/${b.id}`)" /></div>
-  </section>
-
-  <div class="add"><van-button block type="primary" @click="go('books/new')"><span class="btn-row"><PixelIcon name="plus" :size="14" />책 추가</span></van-button></div>
+  <div v-if="!asList" class="shelf"><BookSpine v-for="b in shelf" :key="b.id" :book="b" @click="open(b.id)" /></div>
+  <template v-else>
+    <section v-for="g in groups" :key="g.period" class="group">
+      <div v-if="period === ALL" class="section-title">{{ label(g.period) }} · {{ g.books.length }}권</div>
+      <div class="list px-box"><BookRow v-for="b in g.books" :key="b.id" :book="b" @click="open(b.id)" /></div>
+    </section>
+  </template>
+  <p v-if="!count" class="empty muted">{{ books.length ? '아직 완독한 책이 없어요' : '+를 눌러 첫 책을 추가하세요' }}</p>
   <BookActions ref="actions" />
 </template>
 
@@ -63,15 +118,21 @@ const percent = (page: number, pages: number | null) => (pages ? Math.min(100, (
 .now .van-button { flex: none; }
 .bar { height: 10px; background: #efe6ff; box-shadow: inset 0 0 0 2px var(--ink); overflow: hidden; }
 .bar__fill { display: block; height: 100%; background: repeating-linear-gradient(90deg, var(--mint) 0 6px, #a8f0e4 6px 8px); }
-.year { margin-top: 12px; }
-.year__head { display: flex; align-items: center; gap: 4px; padding: 0 16px 4px 6px; }
-.year__ship { flex: none; }
-.year__title { font-family: var(--title-font); font-size: 14px; margin-bottom: 3px; }
+.tools { display: flex; align-items: center; gap: 10px; padding: 14px 16px 0; }
+.period { display: flex; align-items: center; gap: 2px; margin-right: auto; }
+.period .van-button { width: 32px; height: 32px; padding: 0; }
+.period__label { min-width: 68px; height: 32px; padding: 0 4px; border: 0; background: none; color: inherit; font-family: var(--title-font); font-size: 14px; text-align: center; text-align-last: center; appearance: none; cursor: pointer; }
+.add { width: 36px; height: 32px; padding: 0; }
+.head { display: flex; align-items: center; gap: 4px; min-height: 55px; padding: 6px 16px 4px 6px; }
+.head__ship { flex: none; }
+.head__title { font-family: var(--title-font); font-size: 14px; margin-bottom: 3px; }
+.head__count { padding-left: 10px; }
+.list { margin: 0 16px 4px; }
+.empty { margin: 0; padding: 16px; text-align: center; }
 /* 한 줄 = 책 183px + 선반 9px + 위 여백 12px. 책이 넘쳐 줄이 바뀌면 선반도 이어서 그린다 */
 .shelf {
   display: flex; flex-wrap: wrap; align-content: flex-start; min-height: 204px; margin: 0 16px; padding: 0 8px 0 9.5px; box-sizing: border-box;
   background: linear-gradient(transparent 195px, var(--ink) 195px 196.5px, #a85a9a 196.5px 202.5px, var(--ink) 202.5px) 0 0 / 100% 204px;
 }
 .shelf > * { margin-top: 12px; margin-bottom: 9px; }
-.add { padding: 20px 16px; }
 </style>

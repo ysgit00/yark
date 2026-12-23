@@ -28,6 +28,32 @@ export function shelvesOf(books: Book[], thisYear: string): Shelves {
   };
 }
 
+/** 책장에서 고르는 기간: 해('2026'), 전체(목록에서만), 완독일 모름 */
+export const ALL = 'all';
+export const UNDATED = 'undated';
+
+/** 고를 수 있는 기간. 최근이 앞 */
+export const periodsOf = (s: Shelves, list: boolean) => [
+  ...(list ? [ALL] : []),
+  ...s.years.map((y) => y.year),
+  ...(s.undated.length ? [UNDATED] : []),
+];
+
+/** 목록 보기: 최근에 완독한 책이 위. 전체면 해마다 한 묶음 */
+export function listOf(s: Shelves, period: string): { period: string; books: Book[] }[] {
+  const groups = [...s.years.map((y) => ({ period: y.year, books: [...y.books].reverse() })), { period: UNDATED, books: s.undated }];
+  return groups.filter((g) => g.books.length && (period === ALL || g.period === period));
+}
+
+/** '11.23 ~ 12.7'. 시작한 해가 완독한 해와 다르면 시작일에 해를 붙인다: '25.12.11 ~ 2.23' */
+export function dateRange(b: Pick<Book, 'startedAt' | 'finishedAt'>): string {
+  const day = (d: string) => `${Number(d.slice(5, 7))}.${Number(d.slice(8, 10))}`;
+  const { startedAt: from, finishedAt: to } = b;
+  if (!from || from === to) return to ? day(to) : '';
+  const start = from.slice(0, 4) === to?.slice(0, 4) ? day(from) : `${from.slice(2, 4)}.${day(from)}`;
+  return to ? `${start} ~ ${day(to)}` : `${start} ~`;
+}
+
 /** 책등 너비(px): 쪽수 ÷ 14, 16~48. 쪽수를 모르면 22 */
 export const spineWidth = (pages: number | null) => (pages ? Math.min(48, Math.max(16, Math.round(pages / 14))) : 22);
 
