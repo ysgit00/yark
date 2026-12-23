@@ -4,13 +4,13 @@ import { showToast } from 'vant';
 import { api } from '../../../core/api';
 import { load } from '../../../core/store';
 import { computed, ref } from 'vue';
-import { go } from '../../../core/router';
+import { go, replace } from '../../../core/router';
 import { adjustmentFor } from '../domain/balance';
 import { holdingValue, type Holding } from '../domain/holdings';
 import { isCard, isDebt, type Account } from '../domain/types';
 import { openNew } from '../editor';
 import { formatWon } from '../format';
-import { accounts, balanceMap, cards, emptyDraft, holdingMap, holdings, positions, priceMap, saveTransaction, settings, staleList, today } from '../useMoney';
+import { accounts, balanceMap, cards, emptyDraft, holdingMap, holdings, positions, priceMap, saveTransaction, staleList, today } from '../useMoney';
 import PixelIcon from '../../../core/pixel/PixelIcon.vue';
 
 const active = computed(() => accounts.value.filter((a) => !a.archived));
@@ -64,7 +64,7 @@ const groups = computed(() => [
 const netWorth = computed(() => active.value.reduce((sum, a) => sum + total(a), 0));
 const cardDue = (a: Account) => cards.value.find((c) => c.account.id === a.id);
 
-// 계좌를 누르면: 개시 잔액 입력 또는 실제 잔액 맞추기
+// 계좌를 누르면 정보만 보여 주고, 고치는 일은 버튼을 눌러야 시작한다
 const selected = ref<Account | null>(null);
 async function copyNumber(n: string) {
   try {
@@ -74,7 +74,31 @@ async function copyNumber(n: string) {
     showToast(n);
   }
 }
+/** 화면에 보이는 금액: 빚은 갚을 돈을 양수로 */
+const shown = (a: Account, value: number) => (isDebt(a) ? -value || 0 : value);
+const balanceLabel = (a: Account) => (isCard(a) ? '갚을 금액' : a.type === 'loan' ? '남은 원금' : held(a).length ? '예수금' : '잔액');
+
+/** 정보 수정: 계좌 창의 기록 자리에 수정 화면을 넣어, 뒤로 가기 한 번(저장도 같음)이면 자산 탭으로 돌아온다 */
+const editInfo = (a: Account) => replace(`settings/accounts/${a.id}`);
+
+const adjusting = ref(false);
 const actual = ref('');
+function startAdjust() {
+  actual.value = '';
+  adjusting.value = true;
+}
+/** 입력한 실제 금액과의 차이. 카드·대출은 갚을 돈을 양수로 입력받아 음수 잔액과 비교 */
+const adjustment = computed(() => {
+  const a = selected.value;
+  const text = String(actual.value).trim();
+  if (!a || text === '' || !Number.isFinite(Number(text))) return null;
+  const target = isDebt(a) ? -Math.abs(Number(text)) : Number(text);
+  return { target, delta: adjustmentFor(balance(a), target) };
+});
+function closeAccount() {
+  adjusting.value = false;
+  selected.value = null;
+}
 
 /** 증권 계좌에서: 그 계좌가 선택된 매수 폼 */
 function tradeFor(a: Account) {
@@ -82,31 +106,19 @@ function tradeFor(a: Account) {
   openNew(emptyDraft({ type: 'buy', accountId: a.id, categoryId: null }), `${a.name} 매수·매도`);
 }
 
-function openingFor(a: Account) {
-  selected.value = null;
-  const start = settings.value.startDate ?? today.value;
-  openNew(
-    emptyDraft({ type: 'opening', accountId: a.id, date: start, categoryId: null, billingMonth: isCard(a) ? start.slice(0, 7) : null }),
-    isCard(a) ? `${a.name} 미결제 금액 (청구월별로 한 건씩)` : a.type === 'loan' ? `${a.name} 남은 원금` : `${a.name} 개시 잔액`,
-  );
-}
-
 async function adjust() {
   const a = selected.value;
-  if (!a || actual.value.trim() === '') return;
-  // 카드·대출은 갚을 돈을 양수로 입력받아 음수 잔액과 비교
-  const value = Number(actual.value);
-  const target = isDebt(a) ? -Math.abs(value) : value;
-  const delta = adjustmentFor(balance(a), target);
-  selected.value = null;
-  actual.value = '';
+  const delta = adjustment.value?.delta;
+  if (!a || delta === undefined) return;
+  closeAccount();
   if (delta === 0) return showToast('이미 맞아요');
   await saveTransaction(emptyDraft({ type: 'adjust', accountId: a.id, amount: delta, categoryId: null, memo: '잔액 맞춤' }));
-  showToast(`${formatWon(delta)} 맞췄어요`);
+  showToast(`${signed(isDebt(a) ? -delta : delta)} 맞췄어요`);
 }
 
-// 모바일 뒤로 가기 = 대화상자 닫기 (취소와 같음)
-closeOnBack(() => selected.value !== null, () => (selected.value = null));
+// 모바일 뒤로 가기: 금액 입력 → 계좌 정보 → 닫힘
+closeOnBack(() => selected.value !== null, closeAccount);
+closeOnBack(() => adjusting.value, () => (adjusting.value = false));
 </script>
 
 <template>
@@ -138,38 +150,54 @@ closeOnBack(() => selected.value !== null, () => (selected.value = null));
     <van-button v-if="holdings.length" block :loading="refreshing" @click="refresh">시세 새로고침</van-button>
     <van-button block @click="go('import')"><span class="btn-row"><PixelIcon name="doc" :size="14" />내역 가져오기</span></van-button>
     <van-button block @click="go('settings/accounts/new')"><span class="btn-row"><PixelIcon name="plus" :size="14" />계좌·카드 추가</span></van-button>
-    <van-button block @click="go('opening')">개시 잔액 한 번에 입력</van-button>
   </div>
 
-  <van-dialog :show="selected !== null" :title="selected?.name" show-cancel-button confirm-button-text="잔액 맞추기" @confirm="adjust" @cancel="selected = null">
-    <button v-if="selected?.number" type="button" class="acct-no" @click="copyNumber(selected.number)">
-      {{ selected.number }} <span class="muted">복사</span>
-    </button>
-    <div v-if="selected && held(selected).length" class="held">
-      <div v-for="h in held(selected)" :key="h.id" class="held__row">
-        <span class="held__name">{{ h.name }}</span>
-        <span class="held__value">
-          {{ valueOf(h) === null ? '시세 없음' : formatWon(valueOf(h)!) }}
-          <span v-if="h.costBasis && valueOf(h) !== null" :class="['held__gain', valueOf(h)! >= h.costBasis ? 'up' : 'down']">
-            {{ pct((valueOf(h)! - h.costBasis) / h.costBasis) }}
+  <van-dialog
+    :show="selected !== null" :title="selected?.name"
+    :show-cancel-button="adjusting" :confirm-button-text="adjusting ? '맞추기' : '닫기'" :confirm-button-disabled="adjusting && !adjustment"
+    @confirm="adjusting ? adjust() : closeAccount()" @cancel="adjusting = false"
+  >
+    <template v-if="selected && !adjusting">
+      <button v-if="selected.number" type="button" class="acct-no" @click="copyNumber(selected.number)">
+        {{ selected.number }} <span class="muted">복사</span>
+      </button>
+      <div v-if="held(selected).length" class="held">
+        <div v-for="h in held(selected)" :key="h.id" class="held__row">
+          <span class="held__name">{{ h.name }}</span>
+          <span class="held__value">
+            {{ valueOf(h) === null ? '시세 없음' : formatWon(valueOf(h)!) }}
+            <span v-if="h.costBasis && valueOf(h) !== null" :class="['held__gain', valueOf(h)! >= h.costBasis ? 'up' : 'down']">
+              {{ pct((valueOf(h)! - h.costBasis) / h.costBasis) }}
+            </span>
           </span>
-        </span>
+        </div>
+        <div v-if="gain(held(selected))" class="held__row held__sum">
+          <span>평가 손익</span><span :class="gain(held(selected))!.amount >= 0 ? 'up' : 'down'">{{ signed(gain(held(selected))!.amount) }}</span>
+        </div>
+        <div v-if="realized(selected)" class="held__row held__sum">
+          <span>실현 손익</span><span :class="realized(selected) >= 0 ? 'up' : 'down'">{{ signed(realized(selected)) }}</span>
+        </div>
       </div>
-      <div v-if="gain(held(selected))" class="held__row held__sum">
-        <span>평가 손익</span><span :class="gain(held(selected))!.amount >= 0 ? 'up' : 'down'">{{ signed(gain(held(selected))!.amount) }}</span>
+      <div class="balance">
+        <div class="balance__row"><span>{{ balanceLabel(selected) }}</span><b>{{ formatWon(shown(selected, balance(selected))) }}</b></div>
+        <div v-if="held(selected).length" class="balance__row"><span>평가 합계</span><b>{{ formatWon(total(selected)) }}</b></div>
       </div>
-      <div v-if="realized(selected)" class="held__row held__sum">
-        <span>실현 손익</span><span :class="realized(selected) >= 0 ? 'up' : 'down'">{{ signed(realized(selected)) }}</span>
+      <div class="dialog-actions">
+        <van-button v-if="selected.type === 'brokerage'" size="small" type="primary" class="wide" @click="tradeFor(selected)">매수·매도 기록</van-button>
+        <van-button size="small" @click="startAdjust">잔액 맞추기</van-button>
+        <van-button size="small" @click="editInfo(selected)">정보 수정</van-button>
       </div>
-    </div>
-    <van-field
-      v-model="actual" type="number" placeholder="앱·통장에 보이는 금액"
-      :label="selected && isDebt(selected) ? (isCard(selected) ? '실제 갚을 금액' : '남은 원금') : selected && held(selected).length ? '실제 예수금' : '실제 잔액'"
-    />
-    <div class="dialog-link">
-      <van-button v-if="selected?.type === 'brokerage'" size="small" type="primary" plain @click="tradeFor(selected)">매수·매도 기록</van-button>
-      <van-button size="small" plain @click="selected && openingFor(selected)">개시 잔액 입력</van-button>
-    </div>
+    </template>
+    <template v-else-if="selected">
+      <van-field v-model="actual" type="number" autofocus label-width="auto" placeholder="앱·통장에 보이는 금액" :label="`실제 ${balanceLabel(selected)}`" />
+      <div class="preview" role="status">
+        <template v-if="adjustment">
+          {{ formatWon(shown(selected, balance(selected))) }} → {{ formatWon(shown(selected, adjustment.target)) }}
+          <div>{{ adjustment.delta === 0 ? '이미 맞아요' : `차이 ${signed(shown(selected, adjustment.delta))}` }}</div>
+        </template>
+        <template v-else>지금 {{ formatWon(shown(selected, balance(selected))) }}</template>
+      </div>
+    </template>
   </van-dialog>
 </template>
 
@@ -180,7 +208,11 @@ closeOnBack(() => selected.value !== null, () => (selected.value = null));
 .hero__value { font-size: 28px; font-weight: 700; margin-top: 4px; }
 .muted { color: var(--van-text-color-3); font-size: 12px; }
 .add { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
-.dialog-link { padding: 8px 16px 16px; display: flex; gap: 8px; justify-content: center; }
+.balance { padding: 0 16px; font-size: 13px; }
+.balance__row { display: flex; justify-content: space-between; padding: 4px 0; }
+.dialog-actions { padding: 12px 16px 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dialog-actions .wide { grid-column: 1 / -1; }
+.preview { padding: 8px 16px 16px; font-size: 13px; line-height: 1.6; text-align: center; color: var(--van-text-color-2); }
 .stale { margin: 8px 16px 0; padding: 10px 12px; font-size: 12px; color: var(--pink-dark); }
 .up { color: var(--income); }
 .down { color: var(--pink-dark); }

@@ -2,7 +2,7 @@
 // 개시 잔액 한 번에 입력: #/opening (첫 실행 안내의 마지막 단계는 #/opening?first=1)
 import { showToast } from 'vant';
 import { computed, reactive, watch } from 'vue';
-import { hashParams, replace } from '../../../core/router';
+import { back, hashParams, replace } from '../../../core/router';
 import { remove, save, uuid } from '../../../core/store';
 import { editable, openingChanges, openingSlots, shownValue, type OpeningSlot } from '../domain/opening';
 import { formatDate } from '../format';
@@ -54,7 +54,8 @@ function submit() {
   if (rows.length) save('transactions', rows);
   if (ids.length) remove('transactions', ids);
   showToast(rows.length || ids.length ? '저장했어요' : '바뀐 게 없어요');
-  replace(first ? 'home' : 'assets');
+  if (first) replace('home');
+  else back(); // 설정에서 들어온다
 }
 </script>
 
@@ -63,7 +64,7 @@ function submit() {
     <h2 v-if="first">마지막 단계: 시작일 잔액</h2>
     <p>
       <b>{{ formatDate(startDate) }}</b> 아침 기준 금액이에요. 카드·후불·대출은 <b>갚을 금액</b>을 양수로 넣으세요.
-      비워 둔 칸은 0원으로 봐요. 나중에 자산 탭에서 다시 고칠 수 있어요.
+      비워 둔 칸은 0원으로 봐요. 나중에 설정 → 개시 잔액에서 다시 고칠 수 있어요.
     </p>
   </div>
 

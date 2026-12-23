@@ -284,3 +284,11 @@ it("카드의 '결제' 취소는 카드 대금이 아니라 음수 지출", () =
   const { rows } = parseStatement('이용일\t이용내역\t구분\t이용금액\n2027-01-04\t네이버페이 결제\t취소\t-5000');
   expect(buildCandidates(rows, ctx({ sourceAccountId: 'cardC' }))[0]).toMatchObject({ status: 'new', draft: { type: 'expense', amount: -5000, accountId: 'cardC' } });
 });
+
+it('계좌 이름을 바꿔도 예전 이름을 별칭에 두면 이체로 알아본다. 짧거나 결제수단과 같은 별칭은 쓰지 않는다', () => {
+  const { rows } = parseStatement('거래일\t내용\t출금\t입금\n2027.01.03\tC카드 대금\t1000\t0\n2027.01.04\tBC마트\t1000\t0\n2027.01.05\t네이버페이\t1000\t0');
+  const renamed = accounts.map((a) =>
+    a.id === 'cardC' ? { ...a, name: '생활비 카드', aliases: ['C', 'C카드'] } : a.id === 'naverMoney' ? { ...a, name: '페이 잔액', aliases: ['네이버페이'] } : a);
+  const list = buildCandidates(rows, ctx({ accounts: renamed }));
+  expect(list.map((c) => [c.draft.type, c.draft.toAccountId])).toEqual([['transfer', 'cardC'], ['expense', null], ['expense', null]]);
+});

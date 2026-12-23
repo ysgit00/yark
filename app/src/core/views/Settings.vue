@@ -141,6 +141,7 @@ async function shareLink() {
   <template v-if="!def">
     <van-cell-group inset title="관리">
       <van-cell v-for="t in managed" :key="t.name" :title="t.label" is-link @click="go(`settings/${t.name}`)" />
+      <van-cell title="개시 잔액" label="기록 시작일 아침의 금액" is-link @click="go('opening')" />
     </van-cell-group>
     <van-cell-group inset title="연결">
       <van-cell title="API" :label="connection?.url.slice(0, 60) + '…'" is-link @click="go('setup')" />

@@ -85,9 +85,14 @@ function classify(row: StatementRow, ctx: ImportContext): { draft: Draft; reason
     if (rule.type === 'expense' || rule.type === 'income') return byKind(rule.type, rule.categoryId, null, `규칙 '${rule.pattern}'`);
   }
 
-  // 2. 다른 계좌 이름이 들어 있으면 이체 (별칭은 짧아서 사람 이름 등과 겹치므로 이름만, 3글자 이상)
+  // 2. 다른 계좌의 이름, 없으면 별칭이 들어 있으면 이체. 짧으면 사람 이름 등과 겹치므로 3글자 이상만.
+  //    결제수단과 같은 별칭은 결제일 수 있어 쓰지 않는다
   const flat = norm(text);
-  const other = ctx.accounts.find((a) => a.id !== source && norm(a.name).length >= 3 && flat.includes(norm(a.name)));
+  const inText = (word: string) => norm(word).length >= 3 && flat.includes(norm(word));
+  const isInstrument = (word: string) => ctx.instruments.some((i) => [i.name, ...i.aliases].some((n) => norm(n) === norm(word)));
+  const others = ctx.accounts.filter((a) => a.id !== source);
+  const other =
+    others.find((a) => inText(a.name)) ?? others.find((a) => a.aliases.some((alias) => inText(alias) && !isInstrument(alias)));
   if (other) return transfer(other.id, `계좌 '${other.name}'`);
 
   // 3. 카드로 들어온 대금 납부·미리 입금은 제외: 은행에서는 여러 건을 묶어 한 번에 빠지므로 은행 내역의 이체가 기준.
