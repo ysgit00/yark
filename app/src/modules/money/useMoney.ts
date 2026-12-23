@@ -51,6 +51,8 @@ const holdingsAt = (asOf: string) =>
 export const holdingMap = computed(() => holdingsAt(today.value));
 export const staleList = computed(() => staleHoldings(holdings.value, priceMap.value, today.value));
 export const cards = computed(() => cardStatuses(accounts.value, cycles.value, transactions.value, today.value));
+/** 결제일을 몰라 카드값에 못 넣는 카드 */
+export const noCycleCards = computed(() => cards.value.filter((c) => c.unscheduled));
 /** 결제일 규칙 추가 화면. 다음 달부터로 채운다: 첫 규칙은 이전 달에도 쓰이고, 다음 달까지는 고칠 수 있다 */
 export const newCyclePath = (accountId: string) =>
   `settings/card_cycles/new?accountId=${encodeURIComponent(accountId)}&fromBillingMonth=${addMonths(today.value.slice(0, 7), 1)}`;
@@ -159,3 +161,6 @@ export const isDebtAccount = (id: string | null) => {
   const a = accountById(id);
   return !!a && isDebt(a);
 };
+
+/** 요약 탭 '할 일' 개수 (홈의 행성창에 보인다) */
+export const todoCount = computed(() => suggestions.value.length + noCycleCards.value.length);

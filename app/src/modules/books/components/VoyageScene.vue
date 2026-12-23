@@ -5,7 +5,7 @@ import PixelArt from '../../../core/pixel/PixelArt.vue';
 import { drawShip, frameMs, POSES, SHIP_DOTS } from '../pixel/ships';
 import { drawFar, drawNear, flowsDown } from '../pixel/sky';
 
-const props = defineProps<{ stage: number; on: boolean }>();
+const props = defineProps<{ stage: number; on: boolean; shower?: boolean }>();
 const DOT = 1.5; // 행성과 같은 도트 크기(px)
 const H = 120;
 
@@ -19,7 +19,7 @@ onMounted(() => {
 onBeforeUnmount(() => observer?.disconnect());
 
 const dots = computed(() => Math.round(width.value / DOT));
-const far = computed(() => drawFar(props.stage, dots.value, H / DOT));
+const far = computed(() => drawFar(props.stage, dots.value, H / DOT, props.shower));
 const near = computed(() => drawNear(props.stage, dots.value, H / DOT));
 const frames = computed(() => (props.on ? [drawShip(props.stage, true, 0), drawShip(props.stage, true, 1)] : [drawShip(props.stage)]));
 const down = computed(() => flowsDown(props.stage));

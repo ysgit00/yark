@@ -17,7 +17,8 @@ const STARS = [0, 0, 0, 6, 50, 80, 70, 90];
 
 const random = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-export function drawFar(stage: number, W: number, H: number): Art {
+/** shower: 완독한 날의 유성우 */
+export function drawFar(stage: number, W: number, H: number, shower = false): Art {
   const c = new Canvas(W, H);
   const rnd = random(11 + stage);
   const bands = BANDS[stage]!;
@@ -97,6 +98,11 @@ export function drawFar(stage: number, W: number, H: number): Art {
       c.put(x, y, t < 0.18 ? '#FFF6D8' : t < 0.42 ? '#FFA3CB' : t < 0.7 ? '#C46BE8' : '#6A4FD0');
     }
     c.ellipse(gx, gy, 9, 5, (x, y) => (Math.hypot((x - gx) / 9, (y - gy) / 5) < 0.6 ? '#FFFFFF' : '#FFE9B0'));
+  }
+  if (shower) {
+    [[0.12, 0.3], [0.3, 0.14], [0.55, 0.24], [0.7, 0.5], [0.86, 0.16], [0.97, 0.42]].forEach(([fx, fy], i) => {
+      for (let k = 0; k < 14; k++) c.rect(Math.round(W * fx!) - k, Math.round(H * fy! - k * 0.45), 1, 2, k < 3 ? '#FFFFFF' : k < 8 ? '#FFE27A' : i % 2 ? '#FFA3CB' : '#B7A2FF');
+    });
   }
   return c.toArt();
 }

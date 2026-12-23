@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { closeOnBack, confirmDialog } from '../../../core/backLayer';
 import { computed, ref } from 'vue';
-import { save, store, retryPending } from '../../../core/store';
+import { save } from '../../../core/store';
+import PendingNotice from '../../../core/views/PendingNotice.vue';
 import { go } from '../../../core/router';
 import { settlementLabel, type SettlementStatus } from '../domain/settlement';
 import { monthSummary } from '../domain/stats';
@@ -13,7 +14,7 @@ import HomeHero from '../components/HomeHero.vue';
 import PixelIcon from '../../../core/pixel/PixelIcon.vue';
 import TxList from '../components/TxList.vue';
 import {
-  accountById, accounts, budget, cards, emptyDraft, holdings, newCyclePath, openSettlements, saveTransaction, settlements, suggestions, today, transactions,
+  accountById, accounts, budget, cards, emptyDraft, holdings, newCyclePath, noCycleCards, openSettlements, saveTransaction, settlements, suggestions, today, transactions,
 } from '../useMoney';
 
 // 받을 돈: 정산 대기 중인 사람별 남은 금액
@@ -32,8 +33,6 @@ async function closeSettlement(s: SettlementStatus) {
 
 const spent = computed(() => monthSummary(transactions.value, accounts.value, today.value.slice(0, 7)).expense);
 const recent = computed(() => transactions.value.slice(0, 5));
-/** 결제일을 몰라 카드값에 못 넣는 카드 */
-const noCycleCards = computed(() => cards.value.filter((c) => c.unscheduled));
 const visibleCards = computed(() => cards.value.filter((c) => c.dueThisMonth || c.dueNextMonth));
 const cardsThisMonth = computed(() => visibleCards.value.reduce((s, c) => s + c.dueThisMonth, 0));
 const cardsNextMonth = computed(() => visibleCards.value.reduce((s, c) => s + c.dueNextMonth, 0));
@@ -107,9 +106,7 @@ closeOnBack(() => valuing.value !== null, () => (valuing.value = null));
 </script>
 
 <template>
-  <van-notice-bar v-if="store.pending.length" mode="link" color="#d93026" background="#fdecea" @click="retryPending">
-    저장 실패 {{ store.pending.length }}건 · 눌러서 재시도
-  </van-notice-bar>
+  <PendingNotice />
 
   <HomeHero />
 

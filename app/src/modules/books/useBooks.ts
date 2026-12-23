@@ -12,6 +12,9 @@ export const bookById = (id: string | undefined) => books.value.find((b) => b.id
 export const thisYear = computed(() => today.value.slice(0, 4));
 export const shelves = computed(() => shelvesOf(books.value, thisYear.value));
 export const voyage = computed(() => voyageOf(books.value, thisYear.value));
+/** 읽는 중인 책이 있으면 비행선에 불이 켜지고, 완독한 날에는 유성우 */
+export const isReading = computed(() => shelves.value.reading.length > 0);
+export const finishedToday = computed(() => books.value.some((b) => b.status === 'done' && b.finishedAt === today.value));
 
 export const emptyBook = (): Book => ({
   id: uuid(), title: '', author: null, pages: null, status: 'reading', startedAt: today.value, finishedAt: null, currentPage: 0,

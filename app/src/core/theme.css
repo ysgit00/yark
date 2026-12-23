@@ -160,6 +160,15 @@ select {
   font-weight: 700;
 }
 
+.win__btns { display: flex; gap: 3px; }
+.win__btns i {
+  width: 16px; height: 14px; display: inline-flex; align-items: center; justify-content: center;
+  font-style: normal; font-size: 10px; line-height: 1; background: linear-gradient(180deg, #fff, #d9deff); box-shadow: inset 0 0 0 2px var(--ink);
+}
+/* 창 전체를 버튼으로: 창 위를 덮는 투명한 버튼 */
+.win__cover { position: absolute; inset: 0; z-index: 3; padding: 0; border: 0; background: none; cursor: pointer; }
+.win__cover:active { background: #2a1b4a1a; }
+
 .blink { animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {

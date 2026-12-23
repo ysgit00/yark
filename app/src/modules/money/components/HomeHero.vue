@@ -1,11 +1,14 @@
 <script setup lang="ts">
-// 홈 상단: Y2K 창 안의 배경 장면 + 행성 + 가용 현금
+// 행성창: Y2K 창 안의 배경 장면 + 행성 + 가용 현금. 홈에서는 link로 창 전체가 가계부로 가는 버튼이 된다
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { skyOf, STAGES } from '../domain/planet';
 import { formatWon } from '../format';
-import { budget, cash, planet, savedCount } from '../useMoney';
+import { budget, cash, planet, savedCount, todoCount } from '../useMoney';
 import { drawPlanet, drawScene, PLANET_DOTS } from './pixel/art';
 import PixelArt from '../../../core/pixel/PixelArt.vue';
+
+defineProps<{ link?: boolean }>();
+defineEmits<{ open: [] }>();
 
 const SCENE_H = 172;
 const DOT = 1.5; // 장면과 행성의 도트 크기(px)
@@ -76,10 +79,11 @@ watch(savedCount, () => {
         <span class="cash__label">가용 현금</span>
         <span class="cash__value">{{ formatWon(cash) }}</span>
         <span v-if="budget" class="cash__day">오늘 쓸 돈 하루 {{ formatWon(budget.perDay) }}</span>
+        <span v-if="link && todoCount" class="cash__todo">할 일 {{ todoCount }}</span>
       </div>
     </div>
     <!-- 행성은 창 밖으로 조금 삐져나오도록 창(clip-path) 바깥에 둔다 -->
-    <button class="planet" type="button" :aria-label="lines.join(', ')" @click="toggleBubble">
+    <button class="planet" type="button" :aria-label="lines.join(', ')" :tabindex="link ? -1 : undefined" @click="toggleBubble">
       <PixelArt :art="planetArt" :width="PLANET_W" :height="PLANET_H" />
     </button>
     <div v-if="bubble" class="bubble px-box" role="status">
@@ -87,16 +91,12 @@ watch(savedCount, () => {
       <span v-for="l in lines.slice(1)" :key="l">{{ l }}</span>
     </div>
     <span v-if="flying" :key="flying" class="fly-star" aria-hidden="true" />
+    <button v-if="link" type="button" class="win__cover" :aria-label="todoCount ? `가계부 열기, 할 일 ${todoCount}개` : '가계부 열기'" @click="$emit('open')" />
   </section>
 </template>
 
 <style scoped>
 .hero { position: relative; margin: 12px 16px; }
-.win__btns { display: flex; gap: 3px; }
-.win__btns i {
-  width: 16px; height: 14px; display: inline-flex; align-items: center; justify-content: center;
-  font-style: normal; font-size: 10px; line-height: 1; background: linear-gradient(180deg, #fff, #d9deff); box-shadow: inset 0 0 0 2px var(--ink);
-}
 .scene { position: relative; height: 172px; margin: 0 2px; overflow: hidden; }
 .planet {
   position: absolute; left: -48px; top: 21px; z-index: 1; padding: 0; border: 0; background: none; cursor: pointer;
@@ -121,6 +121,7 @@ watch(savedCount, () => {
 .cash__label { font-size: 11px; color: var(--ink-2); }
 .cash__value { font-size: 24px; font-weight: 700; }
 .cash__day { margin-top: 3px; font-size: 13px; color: var(--income); }
+.cash__todo { margin-top: 3px; font-size: 13px; color: var(--pink-dark); }
 @media (prefers-reduced-motion: reduce) {
   .planet { animation: none; }
 }

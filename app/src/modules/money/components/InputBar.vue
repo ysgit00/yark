@@ -11,6 +11,9 @@ import {
 } from '../useMoney';
 import TxForm from './TxForm.vue';
 
+/** 아래 탭바가 없는 화면에서는 바닥에 붙인다 */
+defineProps<{ low?: boolean }>();
+
 const text = ref('');
 const input = ref<HTMLInputElement>();
 const draft = ref<Draft | null>(null);
@@ -98,7 +101,7 @@ closeOnBack(() => draft.value !== null, () => (draft.value = null));
 </script>
 
 <template>
-  <form class="input-bar" @submit.prevent="submit">
+  <form class="input-bar" :class="{ low }" @submit.prevent="submit">
     <input ref="input" v-model="text" class="input-bar__field" :placeholder="placeholder" enterkeyhint="send" />
     <van-button native-type="submit" type="primary" size="small" :disabled="!text.trim()">입력</van-button>
     <van-button size="small" @click="openDirect">직접</van-button>
@@ -113,6 +116,7 @@ closeOnBack(() => draft.value !== null, () => (draft.value = null));
   position: fixed; left: 0; right: 0; bottom: calc(50px + env(safe-area-inset-bottom));
   display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: var(--paper); border-top: 2px solid var(--ink); z-index: 10;
 }
+.input-bar.low { bottom: 0; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
 .input-bar__field {
   flex: 1; min-width: 0; height: 36px; box-sizing: border-box; padding: 0 12px; border: 0; outline: none;
   font: inherit; font-size: 13px; color: var(--ink); background: #fbf8ff; box-shadow: inset 0 0 0 2px var(--ink), inset 4px 4px 0 0 #e4daf8;
