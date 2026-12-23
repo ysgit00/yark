@@ -15,6 +15,7 @@ import Opening from './modules/money/views/Opening.vue';
 import Welcome from './modules/money/views/Welcome.vue';
 import Home from './modules/money/views/Home.vue';
 import Stats from './modules/money/views/Stats.vue';
+import { searching } from './modules/money/useMoney';
 
 const TABS = [
   { name: 'home', label: '홈', view: Home },
@@ -29,7 +30,7 @@ const TITLES: Record<string, string> = { settings: '설정', import: '내역 가
 const firstRun = computed(() => store.loaded && rows('accounts').length === 0 && route.value[0] !== 'setup');
 const page = computed(() => (!getConnection() ? 'setup' : firstRun.value ? 'welcome' : route.value[0]));
 const tab = computed(() => TABS.find((t) => t.name === page.value));
-const showInput = computed(() => page.value === 'home' || page.value === 'history');
+const showInput = computed(() => page.value === 'home' || (page.value === 'history' && !searching.value));
 
 onMounted(() => {
   if (getConnection()) load();

@@ -15,6 +15,8 @@ import { availableCash, cardStatuses } from './domain/summary';
 import { isCard, isDebt, type Account, type CardCycle, type Category, type Instrument, type Recurring, type Settlement, type Transaction } from './domain/types';
 
 export { today };
+/** 내역 탭에서 검색 중인가 (검색 중에는 아래 채팅 입력창을 숨긴다) */
+export const searching = ref(false);
 
 const byOrder = <T extends { sortOrder: number }>(list: T[]) => [...list].sort((a, b) => a.sortOrder - b.sortOrder);
 

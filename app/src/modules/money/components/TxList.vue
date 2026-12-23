@@ -7,7 +7,7 @@ import { accountById, categoryById, holdings, instrumentById } from '../useMoney
 const holdingName = (id: string | null | undefined) => holdings.value.find((h) => h.id === id)?.name ?? '종목';
 const qtyText = (tx: Transaction) => (tx.quantity ? ` ${tx.quantity.toLocaleString('ko-KR')}${holdings.value.find((h) => h.id === tx.holdingId)?.symbol?.startsWith('FUND:') ? '좌' : '주'}` : '');
 
-defineProps<{ items: Transaction[]; swipe?: boolean }>();
+defineProps<{ items: Transaction[]; swipe?: boolean; /** 항목이 없을 때 문구 */ empty?: string }>();
 const emit = defineEmits<{ edit: [tx: Transaction]; refund: [tx: Transaction]; remove: [tx: Transaction] }>();
 
 function title(tx: Transaction) {
@@ -49,7 +49,7 @@ const amountClass = (tx: Transaction) =>
 </script>
 
 <template>
-  <div v-if="items.length === 0" class="empty px-box">아직 기록이 없어요<span class="blink">_</span></div>
+  <div v-if="items.length === 0" class="empty px-box">{{ empty ?? '아직 기록이 없어요' }}<span class="blink">_</span></div>
   <van-cell-group v-else inset>
     <van-swipe-cell v-for="tx in items" :key="tx.id" :disabled="!swipe">
       <van-cell :title="title(tx)" :label="sub(tx)" center clickable @click="emit('edit', tx)">
