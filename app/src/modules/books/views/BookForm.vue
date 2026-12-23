@@ -4,16 +4,25 @@ import { showToast } from 'vant';
 import { reactive, ref } from 'vue';
 import { back, route } from '../../../core/router';
 import { today } from '../../../core/today';
+import BookSearch from '../components/BookSearch.vue';
 import StarRating from '../components/StarRating.vue';
 import { bookError } from '../domain/edit';
 import { SPINES } from '../domain/shelf';
 import type { Book } from '../domain/types';
 import { bookById, emptyBook, saveBook } from '../useBooks';
+import type { FoundBook } from '../yes24';
 
 const saved = bookById(route.value[1]);
 const form = reactive<Book>({ ...(saved ?? emptyBook()) });
 const pages = ref(form.pages ? String(form.pages) : '');
 const currentPage = ref(form.currentPage ? String(form.currentPage) : '');
+
+/** 찾은 책으로 채운다. 예스24에 쪽수가 없으면 직접 적어 둔 것만 남긴다 (앞서 고른 책의 쪽수는 지운다) */
+function fill(b: FoundBook) {
+  if (form.itemId && form.itemId !== b.itemId) pages.value = '';
+  Object.assign(form, { title: b.title, author: b.author, itemId: b.itemId });
+  if (b.pages) pages.value = String(b.pages);
+}
 
 async function submit() {
   const next: Book = { ...form, pages: pages.value ? Number(pages.value) : null, currentPage: Number(currentPage.value) || 0 };
@@ -25,11 +34,15 @@ async function submit() {
 </script>
 
 <template>
+  <BookSearch @pick="fill" />
   <form @submit.prevent="submit">
     <van-cell-group inset :title="saved ? '책 수정' : '책 추가'">
       <van-field v-model="form.title" label="제목" placeholder="책 제목" input-align="right" />
       <van-field :model-value="form.author ?? ''" label="저자" placeholder="선택" input-align="right" @update:model-value="form.author = $event" />
       <van-field v-model="pages" type="digit" label="전체 쪽수" placeholder="선택" input-align="right" />
+      <van-cell v-if="form.itemId" title="예스24" center>
+        <template #value><van-button size="mini" @click="form.itemId = null">연결 끊기</van-button></template>
+      </van-cell>
       <van-field label="상태">
         <template #input>
           <select v-model="form.status" class="native"><option value="reading">읽는 중</option><option value="done">다 읽음</option></select>

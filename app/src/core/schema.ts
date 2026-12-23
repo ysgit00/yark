@@ -227,6 +227,7 @@ export const TABLES: Record<string, TableDef> = {
       { key: 'rating', label: '별점', type: 'number' },
       { key: 'review', label: '감상평', type: 'text' },
       { key: 'color', label: '책등 색', type: 'text' },
+      { key: 'itemId', label: '예스24 상품 번호', type: 'number' },
       { key: 'createdAt', label: '생성', type: 'text', default: '' },
     ],
   },

@@ -8,6 +8,7 @@
  *   remove → {table, ids}
  *   refreshPrices → holdings의 종목 시세를 받아 prices에 저장 (매일 아침 트리거로도 실행)
  *   fundSymbols   → 펀드 기호 목록만 (펀드 기준가는 fund-cron/의 Vercel 함수가 받아 save로 넣는다)
+ *   searchBooks   → {query}  예스24에서 책 검색. 스크립트 속성 YES24_API_KEY가 있어야 한다
  *   init   → 토큰 없이 받는 유일한 요청. 아직 토큰이 없을 때만 설치하고 {token}을 돌려준다 (먼저 부른 쪽이 갖는다)
  *
  * 설치: 배포 → 브라우저에서 웹앱 주소를 한 번 열어 권한 승인 → 앱에 주소 입력(init)
@@ -51,6 +52,8 @@ function handle_(req) {
       return refreshPrices_(ss);
     case 'fundSymbols':
       return { symbols: holdingSymbols_(ss).filter((s) => s.indexOf('FUND:') === 0) };
+    case 'searchBooks':
+      return { items: searchBooks_(req.query) };
     default:
       throw new Error('unknown op: ' + req.op);
   }
@@ -280,6 +283,39 @@ function googleFinance_(ss, symbols, errors) {
 
 function dailyPrices() {
   refreshPrices_(spreadsheet_());
+}
+
+// ---------- 책 검색 (예스24 Open API) ----------
+
+function searchBooks_(query) {
+  const key = PropertiesService.getScriptProperties().getProperty('YES24_API_KEY');
+  if (!key) throw new Error('YES24_API_KEY is not set');
+  const q = String(query || '').trim().slice(0, 100);
+  if (!q) return [];
+  const url = 'https://apis.yes24.com/v1/goods/itemList?category=BOOK&pageSize=20&detail=Y&query=' + encodeURIComponent(q);
+  const res = UrlFetchApp.fetch(url, { headers: { 'X-Api-Key': key }, muteHttpExceptions: true });
+  const status = res.getResponseCode();
+  let json = null;
+  try {
+    json = JSON.parse(res.getContentText());
+  } catch (err) {
+    // 아래에서 상태 코드로 알린다
+  }
+  if (json && json.errorCode === 'SEARCH_001') return []; // 결과 없음은 404로 온다
+  if (status !== 200 || !json || !json.success) throw new Error('yes24: HTTP ' + status + ' ' + ((json && json.errorCode) || ''));
+  return ((json.data && json.data.items) || []).map((b) => ({
+    itemId: b.itemId,
+    title: b.title || '',
+    author: b.author || '',
+    publisher: b.publisher || '',
+    publishDate: b.publishDate || '',
+    pages: b.pages || null,
+  }));
+}
+
+/** 편집기에서 실행: 외부 접속 권한을 승인하고 API 키가 되는지 로그로 확인한다 */
+function checkYes24() {
+  Logger.log(JSON.stringify(searchBooks_('데미안').slice(0, 3), null, 2));
 }
 
 // ---------- 설치 · 백업 (편집기에서 실행) ----------

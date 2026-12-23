@@ -1,6 +1,6 @@
 # 독서 기록 기획안
 
-yark의 두 번째 모듈(`books`). 전체 원칙은 [PLAN.md](PLAN.md)를 따른다. 1~3단계(그림, 책장, 새 홈)는 만들었고 예스24 연동은 계획이다.
+yark의 두 번째 모듈(`books`). 전체 원칙은 [PLAN.md](PLAN.md)를 따른다. 1~4단계를 모두 만들었다.
 
 ## 무엇을 하나
 - 책마다 시작일, 완독일, 현재 쪽, 별점, 짧은 감상평을 기록한다
@@ -112,7 +112,7 @@ yark의 두 번째 모듈(`books`). 전체 원칙은 [PLAN.md](PLAN.md)를 따�
 | `currentPage` | 현재 쪽. 덮어쓰므로 날짜별로 읽은 양은 알 수 없다 |
 | `rating`, `review` | 별점, 감상평 |
 | `color` | 책등 색. 비우면 자동 |
-| `itemId` | 예스24 상품 번호 (4단계) |
+| `itemId` | 예스24 상품 번호 |
 | `createdAt` | 같은 날 끝낸 책의 순서 |
 
 ## 코드 구조
@@ -122,11 +122,12 @@ app/src/
   core/pixel/canvas.ts     money의 art.ts에 있는 Canvas를 옮겨 함께 쓴다
   modules/books/
     domain/voyage.ts       해별 권수·거리·단계·연료 + 테스트
+    yes24.ts               검색 요청, 책등 이미지를 도트로
     domain/shelf.ts        해별 묶음, 책등 너비·색 + 테스트
     pixel/ships.ts         기체 8개
     pixel/sky.ts           단계별 배경 두 층
     components/VoyageScene.vue
-    components/BookSpine.vue, StarRating.vue
+    components/BookSpine.vue, BookSearch.vue, StarRating.vue
     components/BookActions.vue   쪽수 기록 창과 완독 창
     views/Shelf.vue, BookDetail.vue, BookForm.vue
     useBooks.ts            store와 연결
@@ -140,21 +141,22 @@ app/src/
 - **`core/schema.ts`**: `books` 표 추가 (설정 화면에는 안 보이게)
 - `modules/books`와 `modules/money`는 서로 가져다 쓰지 않는다
 
-## 예스24 연동 (4단계)
+## 예스24 연동
 [예스24 Open API](https://developers.yes24.com/)의 상품 검색(`/v1/goods/itemList`, `detail=Y`)으로 제목·저자·쪽수·표지·책등을 채운다. 알라딘 Open API는 2026-10-30에 종료됐다.
-- API 키는 앱에 넣지 않고 Apps Script 속성에 둔다. 서버에 검색 기능을 추가하고 다시 배포해야 한다
+- API 키는 앱에 넣지 않고 Apps Script 속성(`YES24_API_KEY`)에 둔다. 앱은 서버의 `searchBooks`를 부른다. 설정 방법은 [SETUP.md](SETUP.md)
 - **이미지는 저장하지 않고 상품 번호만** 둔다. 이미지까지 시트에 넣으면 앱을 열 때마다 모두 받고 localStorage를 채운다
 - 책등은 앱이 받아 **1.5px 도트로 줄여** 그린다 (높이 180px = 120도트, 색은 채널마다 8단계). 2px는 제목이 뭉개지고 1px는 픽셀 느낌이 약하다. 이미지 서버가 다른 사이트에서 읽는 것을 허용한다
 - 책마다 진한 외곽선(`#2A1B4A`, 1도트)을 이미지 바깥에 두르고 위쪽 모서리를 한 도트 깎는다. 옆 책과는 선을 겹쳐 한 줄로. 자동으로 그린 책등도 같다
 - 책등이 없으면 '이미지 준비중' 그림(280×400)이 온다 → 자동으로 그린 책등을 쓴다. 표본 21권 중 13권에 책등이 있었다
 - 약관: 예스24 정보를 보이는 화면에 출처와 상품 페이지 링크를 둔다. 데이터를 왜곡하는 가공은 금지. 픽셀 변환이 여기에 드는지는 약관에 없다. 혼자 쓰는 앱이라 픽셀로 쓰고, 책 화면에는 원본을 보인다
-- 아직 확인 못 함: 실제 API 응답, 쪽수가 비어 있는 비율
+- 실제 응답 확인(2026-12-23): 쪽수가 온다. 저자는 `헤르만 헤세 저/전영애 역` → '저·역'을 떼고 쉼표로 잇는다. 달력 같은 상품도 섞여 나온다
+- 아직 확인 못 함: 쪽수가 비어 있는 비율
 
 ## 만드는 순서
 1. ✅ **기체와 배경 그림**: 8단계를 한 장에 모아 보고 고친다
 2. ✅ **책장**: 직접 입력, 쪽수 기록, 완독, 책장, 해별 비행선
 3. ✅ **새 홈**: 창 두 개, 주소와 탭 정리
-4. **예스24 검색**: 정보 채우기, 실제 책등과 표지
+4. ✅ **예스24 검색**: 정보 채우기, 실제 책등과 표지
 
 ## 나중에
 날짜별 독서량, 목표 권수, 인용구, 다시 읽기, 읽다 멈춘 책, 읽고 싶은 책

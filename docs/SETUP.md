@@ -57,6 +57,15 @@ npm run gas:deploy   # push 후 같은 배포를 새 버전으로 (웹앱 주소
 ```
 - 확인: `curl -sL -d '{"token":"x","op":"load"}' <웹앱 주소>` → `{"ok":false,"error":"unauthorized"}`가 나오면 정상
 
+## (선택) 책 검색: 예스24 API
+없어도 책을 직접 입력할 수 있다. 권한이 하나 늘어나므로 **승인을 먼저 하고 배포**한다. 순서를 바꾸면 승인할 때까지 가계부 저장도 막힐 수 있다.
+
+1. [예스24 개발자센터](https://developers.yes24.com/docs/apikey)에서 API 키 발급 (예스24 로그인, 바로 나온다)
+2. `npx @google/clasp push --force`로 코드만 올린다 (쓰던 배포는 그대로)
+3. `npx @google/clasp open-script` → 프로젝트 설정 → 스크립트 속성에 `YES24_API_KEY` 추가
+4. 편집기에서 `checkYes24` 실행 → 권한 승인 → 로그에 책 정보가 나오면 정상
+5. `npm run gas:deploy`
+
 ## (선택) 펀드 기준가: fund-cron
 주식·환율 시세는 Apps Script(GOOGLEFINANCE)가 매일 07시에 받는다. 펀드 기준가는 금융투자협회 사이트가 해외 IP를 막아서, 서울 리전 Vercel 함수(`fund-cron/`)가 받는다. 펀드가 없으면 건너뛴다.
 

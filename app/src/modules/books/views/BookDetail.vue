@@ -7,6 +7,7 @@ import BookActions from '../components/BookActions.vue';
 import BookSpine from '../components/BookSpine.vue';
 import StarRating from '../components/StarRating.vue';
 import { bookById, formatDay, removeBook } from '../useBooks';
+import { coverUrl, productUrl } from '../yes24';
 
 const book = computed(() => bookById(route.value[1]));
 const actions = ref<InstanceType<typeof BookActions>>();
@@ -21,8 +22,11 @@ async function del() {
 <template>
   <div v-if="!book" class="empty">책을 찾을 수 없어요</div>
   <template v-else>
-    <div class="head">
-      <BookSpine :book="book" tabindex="-1" />
+    <div class="head" :class="{ wide: book.itemId }">
+      <div class="head__book">
+        <BookSpine :book="book" original tabindex="-1" />
+        <img v-if="book.itemId" :src="coverUrl(book.itemId)" alt="표지" class="cover" />
+      </div>
       <div class="head__text">
         <h1>{{ book.title }}</h1>
         <div v-if="book.author" class="muted">{{ book.author }}</div>
@@ -36,6 +40,7 @@ async function del() {
       <van-cell v-if="book.startedAt" title="시작일" :value="formatDay(book.startedAt)" />
       <van-cell v-if="book.status === 'done'" title="완독일" :value="book.finishedAt ? formatDay(book.finishedAt) : '모름'" />
     </van-cell-group>
+    <p v-if="book.itemId" class="source">도서 정보 제공: <a :href="productUrl(book.itemId)" target="_blank" rel="noopener">예스24에서 보기</a></p>
     <div v-if="book.review" class="review px-box">{{ book.review }}</div>
     <div class="actions">
       <template v-if="book.status === 'reading'">
@@ -53,6 +58,11 @@ async function del() {
 .empty { padding: 48px 16px; text-align: center; color: var(--ink-2); }
 .head { display: flex; gap: 16px; align-items: flex-end; padding: 16px 16px 16px 17.5px; }
 .head :deep(.spine) { pointer-events: none; }
+.head.wide { flex-direction: column; align-items: flex-start; }
+.head__book { display: flex; gap: 12px; }
+.cover { height: 183px; max-width: 200px; box-shadow: 0 0 0 1.5px var(--ink); }
+.source { margin: 10px 16px 0; font-size: 12px; color: var(--ink-2); }
+.source a { color: inherit; }
 .head__text { min-width: 0; padding-bottom: 6px; }
 h1 { margin: 0 0 6px; font-family: var(--title-font); font-size: 18px; font-weight: 400; line-height: 1.4; overflow-wrap: anywhere; }
 .head__stars { margin-top: 10px; }

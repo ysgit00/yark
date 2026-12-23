@@ -13,5 +13,7 @@ export interface Book {
   review: string | null;
   /** 책등 색 이름. 비우면 id로 고른다 */
   color: string | null;
+  /** 예스24 상품 번호 (표지·책등·상품 링크) */
+  itemId: number | null;
   createdAt: string;
 }

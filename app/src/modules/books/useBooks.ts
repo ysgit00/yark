@@ -18,7 +18,7 @@ export const finishedToday = computed(() => books.value.some((b) => b.status ===
 
 export const emptyBook = (): Book => ({
   id: uuid(), title: '', author: null, pages: null, status: 'reading', startedAt: today.value, finishedAt: null, currentPage: 0,
-  rating: null, review: null, color: null, createdAt: new Date().toISOString(),
+  rating: null, review: null, color: null, itemId: null, createdAt: new Date().toISOString(),
 });
 export const saveBook = (b: Book) => save('books', [tidy(b)]);
 export const removeBook = (id: string) => remove('books', [id]);

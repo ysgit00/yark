@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bookError, pageError, tidy } from './edit';
+import { authorNames, bookError, pageError, tidy } from './edit';
 import { shelvesOf, spineOf, spineWidth, SPINES } from './shelf';
 import type { Book } from './types';
 import { stageOf, voyageOf } from './voyage';
@@ -7,7 +7,7 @@ import { stageOf, voyageOf } from './voyage';
 let n = 0;
 const book = (o: Partial<Book> = {}): Book => ({
   id: `b${n++}`, title: '책', author: null, pages: 200, status: 'done', startedAt: null, finishedAt: null, currentPage: 0,
-  rating: null, review: null, color: null, createdAt: '', ...o,
+  rating: null, review: null, color: null, itemId: null, createdAt: '', ...o,
 });
 const done = (finishedAt: string | null, o: Partial<Book> = {}) => book({ finishedAt, ...o });
 
@@ -59,6 +59,13 @@ describe('기록 고치기', () => {
     expect(pageError(120, 216)).toBeNull();
     expect(pageError(999, null)).toBeNull();
     for (const [page, pages] of [[217, 216], [-1, 216], [1.5, 216], [NaN, 216]] as const) expect(pageError(page, pages)).toBeTruthy();
+  });
+
+  it('예스24 저자에서 저·역을 뗀다. 이름의 끝 글자는 그대로', () => {
+    expect(authorNames('헤르만 헤세 저/전영애 역')).toBe('헤르만 헤세, 전영애');
+    expect(authorNames('김초엽,천선란 공저')).toBe('김초엽,천선란');
+    expect(authorNames('이저/박 글 글그림')).toBe('이저, 박 글');
+    expect(authorNames('')).toBe('');
   });
 
   it('저장 전 확인', () => {

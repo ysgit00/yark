@@ -32,3 +32,11 @@ export function tidy(b: Book): Book {
     currentPage: done ? (b.pages ?? b.currentPage) : b.currentPage,
   };
 }
+
+/** 예스24 저자 표기 정리: '헤르만 헤세 저/전영애 역' → '헤르만 헤세, 전영애' */
+export const authorNames = (text: string) =>
+  text
+    .split('/')
+    .map((part) => part.trim().replace(/\s+(공저|원저|저|공역|역|글그림|글|그림|편저|공편|편|엮음|옮김|지음|감수|해설|사진)$/, ''))
+    .filter(Boolean)
+    .join(', ');

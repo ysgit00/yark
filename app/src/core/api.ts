@@ -38,7 +38,8 @@ async function post<T>(url: string, body: Record<string, unknown>): Promise<T> {
   return json as T;
 }
 
-async function call<T>(body: Record<string, unknown>): Promise<T> {
+/** 연결된 서버에 요청. 모듈이 자기 기능(op)을 부를 때도 쓴다 */
+export async function call<T>(body: Record<string, unknown>): Promise<T> {
   const conn = getConnection();
   if (!conn) throw new Error('연결 정보가 없습니다');
   return post<T>(conn.url, { token: conn.token, ...body });
