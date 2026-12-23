@@ -17,7 +17,7 @@ export const isReading = computed(() => shelves.value.reading.length > 0);
 export const finishedToday = computed(() => books.value.some((b) => b.status === 'done' && b.finishedAt === today.value));
 
 export const emptyBook = (): Book => ({
-  id: uuid(), title: '', author: null, pages: null, status: 'reading', startedAt: today.value, finishedAt: null, currentPage: 0,
+  id: uuid(), title: '', author: null, translator: null, pages: null, status: 'reading', startedAt: today.value, finishedAt: null, currentPage: 0,
   rating: null, review: null, color: null, itemId: null, createdAt: new Date().toISOString(),
 });
 export const saveBook = (b: Book) => save('books', [tidy(b)]);

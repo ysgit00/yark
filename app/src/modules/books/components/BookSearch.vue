@@ -2,6 +2,7 @@
 // 예스24에서 책을 찾아 고른다
 import { ref } from 'vue';
 import PixelIcon from '../../../core/pixel/PixelIcon.vue';
+import { byline } from '../domain/edit';
 import { coverUrl, searchBooks, type FoundBook } from '../yes24';
 
 const emit = defineEmits<{ pick: [book: FoundBook] }>();
@@ -45,7 +46,7 @@ const about = (b: FoundBook) => [b.publisher, b.publishDate.slice(0, 4), b.pages
         <img :src="coverUrl(b.itemId)" alt="" loading="lazy" />
         <span class="item__text">
           <span class="item__title">{{ b.title }}</span>
-          <span class="muted">{{ b.author }}</span>
+          <span class="muted">{{ byline(b) }}</span>
           <span class="muted">{{ about(b) }}</span>
         </span>
       </button>

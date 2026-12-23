@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { authorNames, bookError, pageError, tidy } from './edit';
+import { bookError, byline, pageError, splitAuthors, tidy } from './edit';
 import { ALL, dateRange, listOf, periodsOf, shelvesOf, spineOf, spineWidth, SPINES, UNDATED } from './shelf';
 import type { Book } from './types';
 import { stageOf, voyageOf } from './voyage';
 
 let n = 0;
 const book = (o: Partial<Book> = {}): Book => ({
-  id: `b${n++}`, title: '책', author: null, pages: 200, status: 'done', startedAt: null, finishedAt: null, currentPage: 0,
+  id: `b${n++}`, title: '책', author: null, translator: null, pages: 200, status: 'done', startedAt: null, finishedAt: null, currentPage: 0,
   rating: null, review: null, color: null, itemId: null, createdAt: '', ...o,
 });
 const done = (finishedAt: string | null, o: Partial<Book> = {}) => book({ finishedAt, ...o });
@@ -85,11 +85,19 @@ describe('기록 고치기', () => {
     for (const [page, pages] of [[217, 216], [-1, 216], [1.5, 216], [NaN, 216]] as const) expect(pageError(page, pages)).toBeTruthy();
   });
 
-  it('예스24 저자에서 저·역을 뗀다. 이름의 끝 글자는 그대로', () => {
-    expect(authorNames('헤르만 헤세 저/전영애 역')).toBe('헤르만 헤세, 전영애');
-    expect(authorNames('김초엽,천선란 공저')).toBe('김초엽,천선란');
-    expect(authorNames('이저/박 글 글그림')).toBe('이저, 박 글');
-    expect(authorNames('')).toBe('');
+  it('예스24 저자 표기를 저자와 옮긴이로 나눈다', () => {
+    expect(splitAuthors('앤디 위어 저/강동혁 역')).toEqual({ author: '앤디 위어', translator: '강동혁' });
+    expect(splitAuthors('김초엽,천선란 공저')).toEqual({ author: '김초엽, 천선란', translator: '' });
+    expect(splitAuthors('앤디 위어  저/강동혁,남명성 역')).toEqual({ author: '앤디 위어', translator: '강동혁, 남명성' });
+    expect(splitAuthors('루리 글그림')).toEqual({ author: '루리', translator: '' });
+    expect(splitAuthors('이저/김역')).toEqual({ author: '이저, 김역', translator: '' }); // 이름의 끝 글자는 그대로
+    expect(splitAuthors('')).toEqual({ author: '', translator: '' });
+  });
+
+  it('지은이 표시: 쉼표는 공동 집필에만, 옮긴이에는 옮김', () => {
+    expect(byline({ author: '김초엽, 천선란', translator: null })).toBe('김초엽, 천선란');
+    expect(byline({ author: '앤디 위어', translator: '강동혁' })).toBe('앤디 위어 · 강동혁 옮김');
+    expect(byline({ author: null, translator: null })).toBe('');
   });
 
   it('저장 전 확인', () => {

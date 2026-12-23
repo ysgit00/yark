@@ -18,6 +18,7 @@ import { go } from '../../../core/router';
 import BookActions from '../components/BookActions.vue';
 import BookRow from '../components/BookRow.vue';
 import BookSpine from '../components/BookSpine.vue';
+import { byline } from '../domain/edit';
 import { ALL, listOf, periodsOf, UNDATED } from '../domain/shelf';
 import { voyageOf } from '../domain/voyage';
 import { drawShip, SHIP_DOTS } from '../pixel/ships';
@@ -66,7 +67,7 @@ const count = computed(() => groups.value.reduce((n, g) => n + g.books.length, 0
       <img v-if="b.itemId" :src="coverUrl(b.itemId)" alt="" class="now__cover" />
       <button type="button" class="now__info" @click="open(b.id)">
         <span class="now__title">{{ b.title }}</span>
-        <span v-if="b.author" class="muted">{{ b.author }}</span>
+        <span v-if="byline(b)" class="muted">{{ byline(b) }}</span>
         <span v-if="b.pages" class="bar"><span class="bar__fill" :style="{ width: `${percent(b.currentPage, b.pages)}%` }" /></span>
         <span class="muted">{{ b.currentPage }}<template v-if="b.pages"> / {{ b.pages }}</template>쪽</span>
       </button>

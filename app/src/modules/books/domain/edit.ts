@@ -26,6 +26,7 @@ export function tidy(b: Book): Book {
     ...b,
     title: b.title.trim(),
     author: clean(b.author),
+    translator: clean(b.translator),
     review: clean(b.review),
     startedAt: b.startedAt || null,
     finishedAt: done ? b.finishedAt || null : null,
@@ -33,10 +34,18 @@ export function tidy(b: Book): Book {
   };
 }
 
-/** 예스24 저자 표기 정리: '헤르만 헤세 저/전영애 역' → '헤르만 헤세, 전영애' */
-export const authorNames = (text: string) =>
-  text
-    .split('/')
-    .map((part) => part.trim().replace(/\s+(공저|원저|저|공역|역|글그림|글|그림|편저|공편|편|엮음|옮김|지음|감수|해설|사진)$/, ''))
-    .filter(Boolean)
-    .join(', ');
+/** 예스24 저자 표기를 나눈다: '앤디 위어 저/강동혁 역' → 저자 '앤디 위어', 옮긴이 '강동혁' */
+export function splitAuthors(text: string): { author: string; translator: string } {
+  const authors: string[] = [];
+  const translators: string[] = [];
+  for (const part of text.split('/')) {
+    const [, names = '', role] = part.trim().match(/^(.*?)(?:\s+(공저|원저|저|공역|역|글그림|글|그림|편저|공편|편|엮음|옮김|지음|감수|해설|사진))?$/) ?? [];
+    const list = names.split(',').map((n) => n.trim()).filter(Boolean);
+    (role && /역|옮김/.test(role) ? translators : authors).push(...list);
+  }
+  return { author: authors.join(', '), translator: translators.join(', ') };
+}
+
+/** 지은이 표시: '김초엽, 천선란', '앤디 위어 · 강동혁 옮김' */
+export const byline = (b: { author: string | null; translator: string | null }) =>
+  [b.author, b.translator && `${b.translator} 옮김`].filter(Boolean).join(' · ');

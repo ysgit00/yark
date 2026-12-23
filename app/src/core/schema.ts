@@ -219,6 +219,7 @@ export const TABLES: Record<string, TableDef> = {
     fields: [
       { key: 'title', label: '제목', type: 'text', default: '' },
       { key: 'author', label: '저자', type: 'text' },
+      { key: 'translator', label: '옮긴이', type: 'text' },
       { key: 'pages', label: '쪽수', type: 'number' },
       { key: 'status', label: '상태', type: 'enum', default: 'reading' },
       { key: 'startedAt', label: '시작일', type: 'date' },

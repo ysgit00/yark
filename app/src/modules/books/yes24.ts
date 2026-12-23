@@ -1,11 +1,12 @@
 // 예스24: 책 검색(서버가 API 키를 갖고 대신 부른다)과 책등 이미지. 이미지는 저장하지 않고 상품 번호로 그때그때 받는다
 import { call } from '../../core/api';
-import { authorNames } from './domain/edit';
+import { splitAuthors } from './domain/edit';
 
 export interface FoundBook {
   itemId: number;
   title: string;
   author: string;
+  translator: string;
   publisher: string;
   /** 'YYYYMMDD' */
   publishDate: string;
@@ -25,7 +26,7 @@ const MESSAGES: [pattern: RegExp, message: string][] = [
 export async function searchBooks(query: string): Promise<FoundBook[]> {
   try {
     const { items } = await call<{ items: FoundBook[] }>({ op: 'searchBooks', query });
-    return items.map((b) => ({ ...b, author: authorNames(b.author) }));
+    return items.map((b) => ({ ...b, ...splitAuthors(b.author) }));
   } catch (e) {
     const text = (e as Error).message;
     throw new Error(MESSAGES.find(([p]) => p.test(text))?.[1] ?? '검색하지 못했어요. 잠시 뒤 다시 해 보세요');

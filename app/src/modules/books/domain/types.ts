@@ -2,6 +2,8 @@ export interface Book {
   id: string;
   title: string;
   author: string | null;
+  /** 옮긴이 */
+  translator: string | null;
   pages: number | null;
   /** 완독일을 모르는 책 때문에 날짜와 따로 둔다 */
   status: 'reading' | 'done';

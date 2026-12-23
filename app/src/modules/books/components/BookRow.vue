@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 목록 보기의 책 한 줄
 import { computed } from 'vue';
+import { byline } from '../domain/edit';
 import { dateRange, spineOf } from '../domain/shelf';
 import type { Book } from '../domain/types';
 import { coverUrl } from '../yes24';
@@ -16,7 +17,7 @@ const color = computed(() => spineOf(props.book));
     <span v-else class="cover drawn" :style="{ '--body': color.body, '--band': color.band }" />
     <span class="text">
       <span class="title">{{ book.title }}</span>
-      <span v-if="book.author" class="muted author">{{ book.author }}</span>
+      <span v-if="byline(book)" class="muted author">{{ byline(book) }}</span>
       <span class="foot muted">
         <span>{{ dateRange(book) }}</span>
         <span v-if="book.rating" class="rating"><StarRating :model-value="book.rating" readonly :size="12" />{{ book.rating }}</span>
