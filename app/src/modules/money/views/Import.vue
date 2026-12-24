@@ -5,10 +5,13 @@ import { showToast } from 'vant';
 import { computed, reactive, ref, shallowRef } from 'vue';
 import { go } from '../../../core/router';
 import { rows, save, uuid } from '../../../core/store';
+import { todayKST } from '../../../core/today';
 import { balanceGap, buildCandidates, openingFromStatement, type Candidate, type ImportRule } from '../domain/importer';
 import type { Draft } from '../domain/parser';
 import { linkToSettlement, nameFromDesc, settlementLabel, suggestForRows } from '../domain/settlement';
 import { parseStatement, type StatementRow } from '../domain/statement';
+import { isLocked, unlock } from '../domain/secureMail';
+import { dateInName, decodeStatement, isHtml, pickStatementTable, readTables } from '../domain/statementFile';
 import { isCard, type Transaction } from '../domain/types';
 import TxForm from '../components/TxForm.vue';
 import { formatDate, formatWon } from '../format';
@@ -23,6 +26,11 @@ const parsed = shallowRef<{ rows: StatementRow[]; skipped: number[] } | null>(nu
 const edits = reactive(new Map<string, Draft>());
 const picked = reactive(new Map<string, boolean>());
 const withOpening = ref(true);
+
+/** 한 명세서에 카드가 여럿이면 하나만 골라 가져올 수 있다 (연결 계좌가 다를 때). ''이면 모두 */
+const card = ref('');
+const cards = computed(() => [...new Set((parsed.value?.rows ?? []).map((r) => r.card).filter((c) => !!c))] as string[]);
+const used = computed(() => (parsed.value?.rows ?? []).filter((r) => !card.value || r.card === card.value));
 
 const rules = computed(() => rows<ImportRule>('import_rules'));
 const startDate = computed(() => settings.value.startDate ?? '0000-00-00');
@@ -57,7 +65,7 @@ const withSettlements = (list: Candidate[]): Candidate[] => {
 
 const candidates = computed(() =>
   parsed.value
-    ? withSettlements(buildCandidates(parsed.value.rows, context.value)).map((c) => ({ ...c, draft: edits.get(c.importKey) ?? c.draft }))
+    ? withSettlements(buildCandidates(used.value, context.value)).map((c) => ({ ...c, draft: edits.get(c.importKey) ?? c.draft }))
     : [],
 );
 const isPicked = (c: Candidate) => picked.get(c.importKey) ?? (c.status === 'new' || c.status === 'amend');
@@ -68,7 +76,7 @@ const counts = computed(() => {
   return Object.entries(STATUS).filter(([k]) => n[k]).map(([k, label]) => `${label} ${n[k]}`).join(' · ');
 });
 
-const opening = computed(() => (parsed.value ? openingFromStatement(parsed.value.rows, context.value) : null));
+const opening = computed(() => (parsed.value ? openingFromStatement(used.value, context.value) : null));
 
 // 저장했을 때의 잔액을 미리 계산해 내역의 잔액과 비교
 const preview = computed(() => {
@@ -76,7 +84,7 @@ const preview = computed(() => {
   const extra: Transaction[] = chosen.value.map((c) => ({ ...c.draft, id: c.amends?.id ?? c.importKey, createdAt: '' }));
   if (opening.value !== null && withOpening.value) extra.push(openingTx());
   const replaced = new Set(chosen.value.map((c) => c.amends?.id));
-  return balanceGap(parsed.value.rows, sourceId.value, [...transactions.value.filter((t) => !replaced.has(t.id)), ...extra]);
+  return balanceGap(used.value, sourceId.value, [...transactions.value.filter((t) => !replaced.has(t.id)), ...extra]);
 });
 
 function openingTx(): Transaction {
@@ -93,7 +101,39 @@ function analyze() {
   if (!result.rows.length) return showToast(result.skipped.length ? '날짜나 금액을 읽지 못했어요 (날짜에 연도가 있어야 해요)' : '거래 행을 찾지 못했어요');
   edits.clear();
   picked.clear();
+  card.value = '';
   parsed.value = result;
+}
+
+/** 파일에서 이용내역 표를 찾아 붙여넣기 칸에 넣고 분석한다. 파일은 이 기기에서만 읽는다 */
+async function openFile(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = ''; // 같은 파일을 다시 고를 수 있게
+  if (!file) return;
+  const content = decodeStatement(await file.arrayBuffer());
+  const until = dateInName(file.name) ?? todayKST();
+  if (isLocked(content)) locked.value = { content, until, password: '' };
+  else useContent(content, until);
+}
+
+/** 비밀번호로 잠긴 명세서. 비밀번호는 저장하지 않는다 */
+const locked = ref<{ content: string; until: string; password: string } | null>(null);
+
+async function openLocked() {
+  const file = locked.value;
+  if (!file) return;
+  const content = await unlock(file.content, file.password.trim());
+  if (content === null) return showToast('비밀번호가 맞지 않아요');
+  locked.value = null;
+  useContent(content, file.until);
+}
+
+function useContent(content: string, until: string) {
+  const table = isHtml(content) ? pickStatementTable(readTables(content), until) : content;
+  if (!table) return showToast('이용내역 표를 찾지 못했어요. 비밀번호로 여는 명세서면 브라우저에서 연 뒤 표를 복사해 붙여 넣으세요');
+  text.value = table;
+  analyze();
 }
 
 function reset() {
@@ -175,6 +215,7 @@ async function commit() {
 closeOnBack(() => editingCandidate.value !== undefined, () => (editingKey.value = null));
 
 // 모바일 뒤로 가기 = 대화상자 닫기 (취소와 같음)
+closeOnBack(() => locked.value !== null, () => (locked.value = null));
 closeOnBack(() => ruleOffer.value !== null, () => (ruleOffer.value = null));
 </script>
 
@@ -189,7 +230,12 @@ closeOnBack(() => ruleOffer.value !== null, () => (ruleOffer.value = null));
         </template>
       </van-field>
     </van-cell-group>
-    <van-cell-group inset title="내역 붙여넣기 (제목 줄 포함)">
+    <label class="file px-box">
+      <input type="file" accept=".html,.htm,.csv,.txt,text/html,text/csv,text/plain" class="file__input" @change="openFile" />
+      <span class="file__title">명세서 파일 선택</span>
+      <span class="file__note">카드사가 메일로 보낸 HTML, 은행에서 받은 CSV. 파일은 이 기기에서만 읽어요</span>
+    </label>
+    <van-cell-group inset title="또는 내역 붙여넣기 (제목 줄 포함)">
       <van-field v-model="text" type="textarea" rows="10" placeholder="거래일시  거래구분  기재내용  출금금액  입금금액  잔액&#10;2027.01.05 12:00:00  체크  ..." />
     </van-cell-group>
     <div class="actions"><van-button type="primary" block :disabled="!text.trim()" @click="analyze">분석</van-button></div>
@@ -203,6 +249,14 @@ closeOnBack(() => ruleOffer.value !== null, () => (ruleOffer.value = null));
   <template v-else>
     <van-cell-group inset>
       <van-cell :title="accountById(sourceId)?.name" :label="counts" />
+      <van-field v-if="cards.length > 1" label="카드">
+        <template #input>
+          <select v-model="card" class="native">
+            <option value="">모두</option>
+            <option v-for="c in cards" :key="c" :value="c">{{ c }}</option>
+          </select>
+        </template>
+      </van-field>
       <van-cell v-if="parsed.skipped.length" title="읽지 못한 줄" :value="parsed.skipped.join(', ') + '번째'" />
       <van-cell v-if="opening !== null" :title="`개시 잔액 ${formatWon(opening)}`" :label="`${formatDate(startDate)} 기준, 내역의 첫 잔액에서 계산`">
         <template #right-icon><van-switch v-model="withOpening" size="20" /></template>
@@ -252,6 +306,13 @@ closeOnBack(() => ruleOffer.value !== null, () => (ruleOffer.value = null));
     </template>
   </van-dialog>
 
+  <van-dialog :show="locked !== null" title="잠긴 명세서" show-cancel-button confirm-button-text="열기" cancel-button-text="취소" @confirm="openLocked" @cancel="locked = null">
+    <template v-if="locked">
+      <van-field v-model="locked.password" type="password" label="비밀번호" autocomplete="off" placeholder="보통 생년월일 6자리" @keyup.enter="openLocked" />
+      <p class="hint">이 기기에서만 풀고, 비밀번호는 저장하지 않아요.</p>
+    </template>
+  </van-dialog>
+
   <van-popup :show="editingCandidate !== undefined" position="bottom" round @click-overlay="editingKey = null">
     <TxForm :allow-split="false"
       v-if="editingCandidate"
@@ -266,6 +327,11 @@ closeOnBack(() => ruleOffer.value !== null, () => (ruleOffer.value = null));
 
 <style scoped>
 .actions { display: flex; gap: 12px; padding: 16px; }
+.file { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 16px; padding: 18px 12px; text-align: center; cursor: pointer; }
+.file:active { background: #efe6ff; }
+.file__input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.file__title { font-family: var(--title-font); font-size: 14px; }
+.file__note { font-size: 12px; line-height: 1.5; color: var(--ink-2); }
 .hint { color: var(--van-text-color-3); font-size: 12px; padding: 0 16px; line-height: 1.6; }
 .native { width: 100%; border: 0; background: transparent; font: inherit; color: inherit; text-align: right; }
 .check { margin-right: 10px; }

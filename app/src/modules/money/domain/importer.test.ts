@@ -292,3 +292,27 @@ it('계좌 이름을 바꿔도 예전 이름을 별칭에 두면 이체로 알�
   const list = buildCandidates(rows, ctx({ accounts: renamed }));
   expect(list.map((c) => [c.draft.type, c.draft.toAccountId])).toEqual([['transfer', 'cardC'], ['expense', null], ['expense', null]]);
 });
+
+it('할부는 이번 달 몫이라 기본으로 빼고, 이미 같은 금액을 입력했으면 중복', () => {
+  const { rows } = parseStatement('이용일자\t이용가맹점\t이용금액\t할부기간/회차\t이번달 내실금액 원금\n27.01.12\t마바전자\t300,000\t3 / 1\t100,000\n27.01.13\t사아상점\t5,000\t\t5,000');
+  const card = accounts.find((a) => a.type === 'credit_card')!.id;
+  const of = (transactions: ImportContext['transactions']) => buildCandidates(rows, ctx({ sourceAccountId: card, transactions, startDate: '2027-01-01' })).map((c) => c.status);
+  expect(of([])).toEqual(['ignored', 'new']);
+  expect(of([tx({ type: 'expense', amount: 100_000, accountId: card, date: '2027-01-12' })])).toEqual(['duplicate', 'new']);
+});
+
+it('같은 결제가 통장 내역과 체크카드 명세서에 모두 있으면, 어느 쪽을 먼저 가져와도 중복', () => {
+  const bank = parseStatement('거래일시\t거래구분\t기재내용\t출금금액\t입금금액\t잔액\n2027.01.05 12:00:00\t체크\t가나택시\t4,800\t0\t95,200').rows;
+  const slip = parseStatement('이용 일자\t이용 카드\t이용가맹점\t이용금액 이용원금\n27.01.05\t체크 123\t가나 택시-서울\t4,800\n27.01.06\t체크 123\t가나 택시-서울\t4,800').rows;
+  const run = (rows: typeof bank, transactions: ImportContext['transactions'] = []) => buildCandidates(rows, ctx({ transactions, startDate: '2027-01-01' }));
+  const saved = (list: ReturnType<typeof run>) => list.map((c, i) => tx({ ...c.draft, id: `s${i}` }));
+  // 통장에 한 건뿐이면 명세서의 한 건만 중복
+  expect(run(slip, saved(run(bank))).map((c) => c.status)).toEqual(['duplicate', 'new']);
+  expect(run(bank, saved(run(slip))).map((c) => c.status)).toEqual(['duplicate']);
+});
+
+it('이어지는 달의 같은 종류 내역은 하루 차이로 금액이 같아도 새 거래', () => {
+  const slip = (day: string) => parseStatement(`이용 일자\t이용가맹점\t이용금액\n${day}\t가나 택시\t4,800`).rows;
+  const first = buildCandidates(slip('27.01.31'), ctx({ startDate: '2027-01-01' })).map((c) => tx({ ...c.draft, id: 'a' }));
+  expect(buildCandidates(slip('27.02.01'), ctx({ transactions: first, startDate: '2027-01-01' })).map((c) => c.status)).toEqual(['new']);
+});

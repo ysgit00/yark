@@ -48,6 +48,15 @@ export interface Candidate {
 export const importKeyOf = (sourceAccountId: string, r: StatementRow) =>
   [sourceAccountId, r.date, r.time ?? '', r.amount, r.balance ?? '', r.desc].join('|');
 
+/**
+ * 내역의 종류: 시각·잔액이 있는지. 같은 계좌라도 통장 내역과 체크카드 명세서는 종류가 달라 같은 결제가 양쪽에 나온다.
+ * 종류가 같으면 이어지는 달의 내역이므로, 하루 차이로 금액이 같아도 다른 거래다
+ */
+const shapeOf = (importKey: string) => {
+  const [, , time, , balance] = importKey.split('|');
+  return `${!!time}${!!balance}`;
+};
+
 function classify(row: StatementRow, ctx: ImportContext): { draft: Draft; reason: string; ignored: boolean } {
   const text = `${row.kind} ${row.desc}`;
   const source = ctx.sourceAccountId;
@@ -129,15 +138,18 @@ function effectOn(t: Transaction, source: string): number | null {
 export function buildCandidates(rows: StatementRow[], ctx: ImportContext): Candidate[] {
   const source = ctx.sourceAccountId;
   const imported = new Set(ctx.transactions.map((t) => t.importKey).filter(Boolean));
-  // 이 내역 밖에서 생긴 같은 거래: 손으로 입력한 것 + 다른 계좌 내역에서 가져온 이체(은행 쪽 카드 대금 등).
+  // 이 내역 밖에서 생긴 같은 거래: 손으로 입력한 것 + 다른 계좌 내역에서 가져온 이체(은행 쪽 카드 대금 등)
+  // + 같은 계좌의 다른 종류 내역에서 가져온 것(통장 내역 ↔ 체크카드 명세서).
   // 한 거래는 내역 한 행하고만 짝짓는다
   const others = ctx.transactions
     .map((t) => ({ t, effect: effectOn(t, source) }))
-    .filter((o): o is { t: Transaction; effect: number } => o.effect !== null && !o.t.importKey?.startsWith(`${source}|`));
+    .filter((o): o is { t: Transaction; effect: number } => o.effect !== null);
+  const sameSeries = (t: Transaction, row: StatementRow) =>
+    !!t.importKey?.startsWith(`${source}|`) && shapeOf(t.importKey) === shapeOf(importKeyOf(source, row));
   const used = new Set<string>();
   const find = (row: StatementRow, ok: (o: { t: Transaction; effect: number }) => boolean) => {
     for (const d of [row.date, addDays(row.date, -1), addDays(row.date, 1)]) {
-      const hit = others.find((o) => !used.has(o.t.id) && o.t.date === d && ok(o));
+      const hit = others.find((o) => !used.has(o.t.id) && o.t.date === d && !sameSeries(o.t, row) && ok(o));
       if (hit) return used.add(hit.t.id), hit.t;
     }
     return null;
@@ -157,6 +169,8 @@ export function buildCandidates(rows: StatementRow[], ctx: ImportContext): Candi
     else if (ignored) status = 'ignored';
     else if (row.amount === 0) [status, why] = ['ignored', '금액 0'];
     else if (find(row, (o) => o.effect === row.amount)) [status, why] = ['duplicate', '이미 입력한 거래와 같음'];
+    // 할부는 이번 달 몫만 나와 결제 전체 금액과 다르다. 저장할지는 사용자가 고른다
+    else if (row.installment) [status, why] = ['ignored', `할부 ${row.installment}: 이번 달 몫`];
     return { row, importKey, draft, status, reason: why };
   });
   // 정확히 같은 금액을 모두 짝지은 뒤에, 남은 새 거래를 금액이 조금 다른 입력 거래와 짝짓는다

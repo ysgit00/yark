@@ -13,6 +13,10 @@ export interface StatementRow {
   balance: number | null;
   /** 같은 시각끼리의 시간 순서 (원문이 최신순이면 아래 줄이 먼저) */
   seq: number;
+  /** 이용카드 칸 ('체크 123'). 한 명세서에 카드가 여럿일 때 고른다 */
+  card?: string;
+  /** 할부 칸 ('3 / 1'). 금액이 이번 달 몫이라 결제 전체와 다르다 */
+  installment?: string;
 }
 
 export interface ParsedStatement {
@@ -22,17 +26,19 @@ export interface ParsedStatement {
   error: string | null;
 }
 
-type Col = 'date' | 'time' | 'kind' | 'desc' | 'out' | 'in' | 'amount' | 'balance';
+type Col = 'date' | 'time' | 'kind' | 'desc' | 'out' | 'in' | 'amount' | 'balance' | 'card' | 'installment';
 
 // 위에서부터 먼저 맞는 것으로 정한다 ('출금금액'은 amount보다 out이 먼저)
 const COLUMN_PATTERNS: [Col, RegExp][] = [
-  ['balance', /잔액/],
+  ['balance', /(?<!결제\s?후\s?)잔액/], // 카드의 '결제후 잔액'은 남은 할부금
+  ['installment', /할부/],
+  ['card', /^이용\s?카드/],
   ['out', /(?<!입)출금|찾으신|지급/],
-  ['in', /입금|맡기신/],
+  ['in', /입금(?!완납|하실)|맡기신/], // '입금완납 금액', '입금하실 금액'은 카드 대금
   ['date', /일시|일자|거래일|이용일|승인일|사용일|날짜/],
   ['time', /시간|시각/],
   // 적요는 '내용' 칸이 따로 있으면 거래 종류(예: 체크카드·펌뱅킹 이체), 없으면 내용으로 쓴다 (detectColumns)
-  ['kind', /구분|거래종류|적요|입출금(?!\s*금?액)/],
+  ['kind', /(?<!혜택\s?)구분|거래종류|적요|입출금(?!\s*금?액)/],
   ['desc', /기재내용|적요|내용|내역|가맹점|이용처|사용처/],
 ];
 // 금액 칸이 여럿이면 실제 청구되는 원화 금액을 고른다 (카드: 이용총액은 할인 전·외화일 수 있음)
@@ -209,15 +215,19 @@ export function parseStatement(text: string): ParsedStatement {
       continue;
     }
     const time = cols.time !== undefined && /^\d{1,2}:\d{2}/.test(cells[cols.time] ?? '') ? padTime(cells[cols.time]) : when.time;
+    const card = cols.card !== undefined ? cells[cols.card] || undefined : undefined;
+    const months = cols.installment !== undefined ? (cells[cols.installment] ?? '') : '';
     const row: StatementRow = {
       ...when,
       time,
-      kind: cols.kind !== undefined ? (cells[cols.kind] ?? '') : '',
+      kind: cols.kind !== undefined ? (cells[cols.kind] ?? '') : (card ?? ''),
       desc: (cols.desc !== undefined ? (cells[cols.desc] ?? '') : '').replace(/\s+/g, ' ').trim(),
       amount,
       // 비어 있으면 잔액 없음 (카드 내역의 '결제후 잔액' 등)
       balance: cols.balance !== undefined && cells[cols.balance] ? parseNumber(cells[cols.balance]) : null,
       seq: 0,
+      ...(card && { card }),
+      ...(/[1-9]/.test(months) && { installment: months }),
     };
     rows.push(row);
     lineOf.set(row, index + 1);
