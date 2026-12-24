@@ -316,3 +316,14 @@ it('이어지는 달의 같은 종류 내역은 하루 차이로 금액이 같�
   const first = buildCandidates(slip('27.01.31'), ctx({ startDate: '2027-01-01' })).map((c) => tx({ ...c.draft, id: 'a' }));
   expect(buildCandidates(slip('27.02.01'), ctx({ transactions: first, startDate: '2027-01-01' })).map((c) => c.status)).toEqual(['new']);
 });
+
+it('예전에 가져온 행과 가게 이름 표기만 다르면 중복. 한 건은 한 행하고만 짝짓는다', () => {
+  const read = (...lines: string[]) => parseStatement(['이용일자\t이용가맹점\t이용금액', ...lines].join('\n')).rows;
+  const run = (rows: ReturnType<typeof read>, transactions: ImportContext['transactions'] = []) => buildCandidates(rows, ctx({ transactions, startDate: '2027-01-01' }));
+  const saved = run(read('27.01.05\t가나마트(주) 다라점\t4,800')).map((c) => tx({ ...c.draft, id: 'a', amount: 4000 })); // 금액을 나중에 고쳤어도
+  expect(run(read('27.01.05\t가나마트(주)다라점\t4,800'), saved).map((c) => c.status)).toEqual(['duplicate']);
+  // 같은 날 같은 금액이 두 건이면 나머지는 새 거래
+  expect(run(read('27.01.05\t가나마트(주)다라점\t4,800', '27.01.05\t마바상점\t4,800'), saved).map((c) => c.status)).toEqual(['duplicate', 'new']);
+  // 이름까지 같은 행이 있으면 그 행이 짝이다
+  expect(run(read('27.01.05\t마바상점\t4,800', '27.01.05\t가나마트(주) 다라점\t4,800'), saved).map((c) => c.status)).toEqual(['new', 'duplicate']);
+});

@@ -57,6 +57,9 @@ const shapeOf = (importKey: string) => {
   return `${!!time}${!!balance}`;
 };
 
+/** importKey에서 가게 이름·잔액을 뺀 앞부분: 계좌·날짜·시각·금액 */
+const headOf = (importKey: string) => importKey.split('|').slice(0, 4).join('|');
+
 function classify(row: StatementRow, ctx: ImportContext): { draft: Draft; reason: string; ignored: boolean } {
   const text = `${row.kind} ${row.desc}`;
   const source = ctx.sourceAccountId;
@@ -147,6 +150,15 @@ export function buildCandidates(rows: StatementRow[], ctx: ImportContext): Candi
   const sameSeries = (t: Transaction, row: StatementRow) =>
     !!t.importKey?.startsWith(`${source}|`) && shapeOf(t.importKey) === shapeOf(importKeyOf(source, row));
   const used = new Set<string>();
+  // 같은 계좌에서 가져온 적이 있는데 이름만 다른 행: 앱에서 복사한 표와 명세서 파일은 띄어쓰기 등이 다르다.
+  // 이름까지 같은 행과 이미 짝이 맞은 거래는 뺀다
+  const keys = new Set(rows.map((r) => importKeyOf(source, r)));
+  const renamed = ctx.transactions.filter((t) => t.importKey?.startsWith(`${source}|`) && !keys.has(t.importKey));
+  const findRenamed = (importKey: string) => {
+    const hit = renamed.find((t) => !used.has(t.id) && headOf(t.importKey!) === headOf(importKey));
+    if (hit) used.add(hit.id);
+    return hit;
+  };
   const find = (row: StatementRow, ok: (o: { t: Transaction; effect: number }) => boolean) => {
     for (const d of [row.date, addDays(row.date, -1), addDays(row.date, 1)]) {
       const hit = others.find((o) => !used.has(o.t.id) && o.t.date === d && !sameSeries(o.t, row) && ok(o));
@@ -166,6 +178,7 @@ export function buildCandidates(rows: StatementRow[], ctx: ImportContext): Candi
     let why = reason;
     if (row.date < ctx.startDate) status = 'before_start';
     else if (imported.has(importKey)) [status, why] = ['duplicate', '이미 가져온 행'];
+    else if (!ignored && findRenamed(importKey)) [status, why] = ['duplicate', '이미 가져온 행 (이름만 다름)'];
     else if (ignored) status = 'ignored';
     else if (row.amount === 0) [status, why] = ['ignored', '금액 0'];
     else if (find(row, (o) => o.effect === row.amount)) [status, why] = ['duplicate', '이미 입력한 거래와 같음'];
