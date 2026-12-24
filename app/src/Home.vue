@@ -9,5 +9,5 @@ import PendingNotice from './core/views/PendingNotice.vue';
 <template>
   <PendingNotice />
   <HomeHero link @open="go('money')" />
-  <VoyageWindow @open="go('books')" />
+  <VoyageWindow link @open="go('books')" />
 </template>

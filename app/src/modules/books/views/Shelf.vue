@@ -12,17 +12,15 @@ let leftAt = 0;
 <script setup lang="ts">
 // 책장(#/books): 읽는 중 + 고른 해의 책. 책장(책등)이나 목록으로 본다
 import { computed, nextTick, onMounted } from 'vue';
-import PixelArt from '../../../core/pixel/PixelArt.vue';
 import PixelIcon from '../../../core/pixel/PixelIcon.vue';
 import { go } from '../../../core/router';
 import BookActions from '../components/BookActions.vue';
 import BookRow from '../components/BookRow.vue';
 import BookSpine from '../components/BookSpine.vue';
+import VoyageWindow from '../components/VoyageWindow.vue';
 import { byline } from '../domain/edit';
 import { ALL, listOf, periodsOf, UNDATED } from '../domain/shelf';
-import { voyageOf } from '../domain/voyage';
-import { drawShip, SHIP_DOTS } from '../pixel/ships';
-import { books, formatNumber, shelves, thisYear } from '../useBooks';
+import { books, shelves, thisYear } from '../useBooks';
 import { coverUrl } from '../yes24';
 
 const actions = ref<InstanceType<typeof BookActions>>();
@@ -55,12 +53,15 @@ onMounted(async () => {
 
 const groups = computed(() => listOf(shelves.value, period.value));
 const shelf = computed(() => (period.value === UNDATED ? shelves.value.undated : shelves.value.years.find((y) => y.year === period.value)?.books ?? []));
-const voyage = computed(() => (/^\d/.test(period.value) ? voyageOf(books.value, period.value) : null));
-const ship = computed(() => voyage.value && drawShip(voyage.value.stage));
+/** '전체'나 '완독일 모름'에는 기체가 없다 */
+const isYear = computed(() => /^\d/.test(period.value));
 const count = computed(() => groups.value.reduce((n, g) => n + g.books.length, 0));
 </script>
 
 <template>
+  <VoyageWindow v-if="isYear" :year="period" />
+  <div v-else class="head px-box">{{ label(period) }} · {{ count }}권</div>
+
   <section v-if="shelves.reading.length" class="reading">
     <div class="section-title">읽는 중</div>
     <div v-for="b in shelves.reading" :key="b.id" class="now px-box">
@@ -90,18 +91,6 @@ const count = computed(() => groups.value.reduce((n, g) => n + g.books.length, 0
     <van-button size="small" type="primary" class="add" aria-label="책 추가" @click="go('books/new')"><span class="btn-row"><PixelIcon name="plus" :size="14" />추가</span></van-button>
   </div>
 
-  <header class="head px-box">
-    <template v-if="voyage && ship">
-      <PixelArt :art="ship" :width="(SHIP_DOTS.width * 2) / 3" :height="(SHIP_DOTS.height * 2) / 3" class="head__ship" />
-      <div>
-        <div class="head__title">{{ voyage.name }}</div>
-        <div class="muted">{{ voyage.count }}권 · {{ formatNumber(voyage.km) }}km</div>
-        <div v-if="period === thisYear && voyage.remaining" class="muted">다음 기체까지 {{ voyage.remaining }}권</div>
-      </div>
-    </template>
-    <div v-else class="head__title head__count">{{ label(period) }} · {{ count }}권</div>
-  </header>
-
   <div v-if="!asList" class="shelf"><BookSpine v-for="b in shelf" :key="b.id" :book="b" @click="open(b.id)" /></div>
   <template v-else>
     <section v-for="g in groups" :key="g.period" class="group">
@@ -129,11 +118,7 @@ const count = computed(() => groups.value.reduce((n, g) => n + g.books.length, 0
 .tools .seg button { height: 36px; }
 .period__label { min-width: 68px; height: 32px; padding: 0 4px; border: 0; background: none; color: inherit; font-family: var(--title-font); font-size: 14px; text-align: center; text-align-last: center; appearance: none; cursor: pointer; }
 .add { height: 36px; padding: 0 12px; font-size: 13px; }
-.head { display: flex; align-items: center; gap: 10px; margin: 12px 16px 8px; padding: 6px 12px 6px 8px; }
-.head__ship { flex: none; }
-.head__title { font-family: var(--title-font); font-size: 14px; }
-.head .muted { margin-top: 4px; }
-.head__count { padding: 8px 6px; }
+.head { margin: 18px 16px 12px; padding: 14px; font-family: var(--title-font); font-size: 14px; }
 .list { margin: 0 16px 4px; }
 .empty { margin: 0; padding: 16px; text-align: center; }
 /* 한 줄 = 책 183px + 선반 9px + 위 여백 12px. 책이 넘쳐 줄이 바뀌면 선반도 이어서 그린다 */

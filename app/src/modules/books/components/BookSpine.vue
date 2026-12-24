@@ -19,6 +19,8 @@ watch(
   { immediate: true },
 );
 const width = computed(() => (image.value ? Math.round(image.value.ratio * 120) * 1.5 : spineWidth(props.book.pages)) + 3);
+/** 세로쓰기에서 영문·숫자는 눕는다. 'Y의 비극'처럼 한 글자만 있으면 세운다 (홀수 번째 조각). '13.67'처럼 이어지면 눕힌다 */
+const titleParts = computed(() => props.book.title.split(/(?<![A-Za-z0-9.])([A-Za-z0-9])(?![A-Za-z0-9.])/));
 </script>
 
 <template>
@@ -27,7 +29,7 @@ const width = computed(() => (image.value ? Math.round(image.value.ratio * 120) 
     :style="{ width: `${width}px`, '--body': color.body, '--band': color.band, color: color.ink }"
   >
     <img v-if="image" :src="original ? image.original : image.pixel" :class="{ pixel: !original }" alt="" />
-    <span v-else class="spine__title">{{ book.title }}</span>
+    <span v-else class="spine__title"><template v-for="(part, i) in titleParts" :key="i"><span v-if="i % 2" class="upright">{{ part }}</span><template v-else>{{ part }}</template></template></span>
   </button>
 </template>
 
@@ -45,5 +47,6 @@ const width = computed(() => (image.value ? Math.round(image.value.ratio * 120) 
 .spine img { display: block; width: 100%; height: 100%; }
 .pixel { image-rendering: pixelated; }
 .spine__title { writing-mode: vertical-rl; max-height: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; letter-spacing: 1px; }
+.upright { text-orientation: upright; }
 .spine:active { filter: brightness(1.08); }
 </style>
