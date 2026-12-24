@@ -69,7 +69,7 @@ describe('책장', () => {
   });
 
   it('책등 너비는 쪽수를 따르되 너무 얇거나 두껍지 않게', () => {
-    expect([null, 50, 280, 5000].map(spineWidth)).toEqual([22, 16, 20, 48]);
+    expect([null, 50, 420, 5000].map(spineWidth)).toEqual([18, 14, 21, 48]);
   });
 
   it('책등 색: 고른 색이 먼저, 없으면 책마다 늘 같은 색', () => {

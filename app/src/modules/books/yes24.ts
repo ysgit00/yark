@@ -1,6 +1,7 @@
 // 예스24: 책 검색(서버가 API 키를 갖고 대신 부른다)과 책등 이미지. 이미지는 저장하지 않고 상품 번호로 그때그때 받는다
 import { call } from '../../core/api';
 import { splitAuthors } from './domain/edit';
+import { spineWidth } from './domain/shelf';
 
 export interface FoundBook {
   itemId: number;
@@ -42,22 +43,23 @@ export interface SpineImage {
 }
 
 const DOTS = 120; // 책등 높이 180px ÷ 1.5px
-const spines = new Map<number, Promise<SpineImage | null>>();
+const spines = new Map<string, Promise<SpineImage | null>>();
 
-/** 책등 이미지. 등록된 책등이 없거나 못 받으면 null */
-export function spineImage(itemId: number): Promise<SpineImage | null> {
-  let found = spines.get(itemId);
+/** 책등 이미지. 두께는 쪽수에 맞춰 가로로 늘이거나 줄이고, 쪽수를 모르면 사진 비율대로. 등록된 책등이 없거나 못 받으면 null */
+export function spineImage(itemId: number, pages: number | null): Promise<SpineImage | null> {
+  const key = `${itemId}:${pages ?? ''}`;
+  let found = spines.get(key);
   if (!found) {
-    found = loadSpine(itemId).catch(() => {
-      spines.delete(itemId); // 연결이 끊겼던 것일 수 있으니 다음에 다시 받는다
+    found = loadSpine(itemId, pages).catch(() => {
+      spines.delete(key); // 연결이 끊겼던 것일 수 있으니 다음에 다시 받는다
       return null;
     });
-    spines.set(itemId, found);
+    spines.set(key, found);
   }
   return found;
 }
 
-async function loadSpine(itemId: number): Promise<SpineImage | null> {
+async function loadSpine(itemId: number, pages: number | null): Promise<SpineImage | null> {
   const img = new Image();
   img.crossOrigin = 'anonymous';
   img.src = spineUrl(itemId);
@@ -67,7 +69,7 @@ async function loadSpine(itemId: number): Promise<SpineImage | null> {
 
   const canvas = document.createElement('canvas');
   canvas.height = DOTS;
-  canvas.width = Math.max(6, Math.round(DOTS * ratio));
+  canvas.width = pages ? Math.round(spineWidth(pages) / 1.5) : Math.max(6, Math.round(DOTS * ratio));
   const g = canvas.getContext('2d')!;
   g.imageSmoothingQuality = 'high';
   g.drawImage(img, 0, 0, canvas.width, canvas.height);

@@ -54,8 +54,8 @@ export function dateRange(b: Pick<Book, 'startedAt' | 'finishedAt'>): string {
   return to ? `${start} ~ ${day(to)}` : `${start} ~`;
 }
 
-/** 책등 너비(px): 쪽수 ÷ 14, 16~48. 쪽수를 모르면 22 */
-export const spineWidth = (pages: number | null) => (pages ? Math.min(48, Math.max(16, Math.round(pages / 14))) : 22);
+/** 책등 너비(px): 쪽수 ÷ 20, 14~48. 쪽수를 모르면 18. 20은 예스24 책등 사진의 실제 비율과 가장 가까운 값이다 */
+export const spineWidth = (pages: number | null) => (pages ? Math.min(48, Math.max(14, Math.round(pages / 20))) : 18);
 
 /** 책등 색: 바탕, 띠, 글자 */
 export const SPINES: Record<string, { label: string; body: string; band: string; ink: string }> = {

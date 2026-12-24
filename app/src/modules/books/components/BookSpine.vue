@@ -10,11 +10,13 @@ const props = defineProps<{ book: Book; original?: boolean }>();
 const color = computed(() => spineOf(props.book));
 const image = ref<SpineImage | null>(null);
 watch(
-  () => props.book.itemId,
-  async (id) => {
+  () => [props.book.itemId, props.book.pages] as const,
+  async ([id, pages], _old, onCleanup) => {
+    let stale = false;
+    onCleanup(() => (stale = true));
     image.value = null;
-    const found = id ? await spineImage(id) : null;
-    if (id === props.book.itemId) image.value = found;
+    const found = id ? await spineImage(id, pages) : null;
+    if (!stale) image.value = found;
   },
   { immediate: true },
 );
