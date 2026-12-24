@@ -17,14 +17,12 @@ import { go } from '../../../core/router';
 import BookActions from '../components/BookActions.vue';
 import BookRow from '../components/BookRow.vue';
 import BookSpine from '../components/BookSpine.vue';
+import ReadingRow from '../components/ReadingRow.vue';
 import VoyageWindow from '../components/VoyageWindow.vue';
-import { byline } from '../domain/edit';
 import { ALL, listOf, periodsOf, UNDATED } from '../domain/shelf';
 import { books, shelves, thisYear } from '../useBooks';
-import { coverUrl } from '../yes24';
 
 const actions = ref<InstanceType<typeof BookActions>>();
-const percent = (page: number, pages: number | null) => (pages ? Math.min(100, (page / pages) * 100) : 0);
 
 const periods = computed(() => periodsOf(shelves.value, asList.value));
 /** 고른 기간이 없어졌으면(책을 지웠거나, 전체를 보다 책장으로 바꿨거나) 올해 */
@@ -64,16 +62,7 @@ const count = computed(() => groups.value.reduce((n, g) => n + g.books.length, 0
 
   <section v-if="shelves.reading.length" class="reading">
     <div class="section-title">읽는 중</div>
-    <div v-for="b in shelves.reading" :key="b.id" class="now px-box">
-      <img v-if="b.itemId" :src="coverUrl(b.itemId)" alt="" class="now__cover" />
-      <button type="button" class="now__info" @click="open(b.id)">
-        <span class="now__title">{{ b.title }}</span>
-        <span v-if="byline(b)" class="muted">{{ byline(b) }}</span>
-        <span v-if="b.pages" class="bar"><span class="bar__fill" :style="{ width: `${percent(b.currentPage, b.pages)}%` }" /></span>
-        <span class="muted">{{ b.currentPage }}<template v-if="b.pages"> / {{ b.pages }}</template>쪽</span>
-      </button>
-      <van-button size="small" @click="actions?.record(b)">쪽수 기록</van-button>
-    </div>
+    <div class="now-list px-box"><ReadingRow v-for="b in shelves.reading" :key="b.id" :book="b" @open="open(b.id)" @record="actions?.record(b)" /></div>
   </section>
 
   <div class="tools">
@@ -104,13 +93,11 @@ const count = computed(() => groups.value.reduce((n, g) => n + g.books.length, 0
 
 <style scoped>
 .muted { color: var(--ink-2); font-size: 12px; }
+.now-list { margin: 0 16px 4px; }
 .section-title { padding: 16px 16px 8px; font-size: 12px; }
-.now { display: flex; align-items: center; gap: 12px; margin: 0 16px 12px; padding: 12px; }
 .now__cover { flex: none; width: 48px; height: 70px; object-fit: cover; box-shadow: 0 0 0 1.5px var(--ink); }
 .now__info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
 .now__title { font-family: var(--title-font); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.now .van-button { flex: none; }
-.bar { height: 10px; background: #efe6ff; box-shadow: inset 0 0 0 2px var(--ink); overflow: hidden; }
 .bar__fill { display: block; height: 100%; background: repeating-linear-gradient(90deg, var(--mint) 0 6px, #a8f0e4 6px 8px); }
 .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px 0; }
 .period { display: flex; align-items: center; gap: 2px; margin-right: auto; }

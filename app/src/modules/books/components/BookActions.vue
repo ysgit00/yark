@@ -62,6 +62,7 @@ closeOnBack(() => finishing.value !== null, () => (finishing.value = null));
     :show="recording !== null" title="어디까지 읽었나요?" show-cancel-button confirm-button-text="저장" :before-close="beforeClose"
     @cancel="recording = null"
   >
+    <p class="which">{{ recording?.title }}</p>
     <van-field v-model="page" type="digit" :label="recording?.pages ? `쪽 / ${recording.pages}` : '쪽'" placeholder="읽은 쪽" input-align="right" />
   </van-dialog>
 
@@ -82,6 +83,7 @@ closeOnBack(() => finishing.value !== null, () => (finishing.value = null));
 </template>
 
 <style scoped>
+.which { margin: 8px 16px 0; font-size: 13px; color: var(--ink-2); text-align: center; }
 .finish { padding: 16px 0 calc(16px + env(safe-area-inset-bottom)); }
 .finish__title { padding: 0 16px 12px; font-family: var(--title-font); font-size: 14px; }
 .finish__actions { display: flex; gap: 12px; padding: 16px 16px 0; }
