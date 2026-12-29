@@ -107,6 +107,8 @@ const count = computed(() => groups.value.reduce((n, g) => n + g.books.length, 0
 .add { height: 36px; padding: 0 12px; font-size: 13px; }
 .head { margin: 18px 16px 12px; padding: 14px; font-family: var(--title-font); font-size: 14px; }
 .list { margin: 0 16px 4px; }
+/* 제목이 없으면(한 해만 볼 때) 위의 버튼과 붙지 않게 */
+.list:first-child { margin-top: 14px; }
 .empty { margin: 0; padding: 16px; text-align: center; }
 /* 한 줄 = 책 183px + 선반 9px + 위 여백 12px. 책이 넘쳐 줄이 바뀌면 선반도 이어서 그린다 */
 .shelf {
