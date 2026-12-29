@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { accounts, categories, tx } from './fixtures';
 import { budgetPace } from './budget';
-import { planetState, skyOf, stageOf, surfaceOf } from './planet';
+import { skyOf } from '../../../core/pixel/scene';
+import { planetState, stageOf, surfaceOf } from './planet';
 
 const opening = (amount: number, date = '2027-01-01') => tx({ type: 'opening', amount, accountId: 'bankA', date, categoryId: null });
 

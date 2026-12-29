@@ -1,110 +1,113 @@
-// 비행선 뒤의 배경 두 층: far는 멈춰 있고, near는 가로로 이어 붙여 왼쪽으로 흐른다
+// 비행선 뒤의 배경 두 층: far는 멈춰 있고, near는 가로로 이어 붙여 왼쪽으로 흐른다.
+// 행성창과 같은 세계다: 0~3단계는 같은 시간대의 하늘·산맥·격자 위를 점점 높이 날고, 4단계부터는 같은 밤하늘 색의 우주로 나간다
 import { Canvas } from '../../../core/pixel/canvas';
+import { GOLD, HALO, MINT, MOON, ORANGE, PINK, ROCK, VIOLET } from '../../../core/pixel/materials';
 import type { Art } from '../../../core/pixel/PixelArt.vue';
+import { box, oval, poly, Rig, spot } from '../../../core/pixel/rig';
+import { cloudBand, land, meteor, random, SKIES, skyBands, stars, sunOrMoon, type Sky } from '../../../core/pixel/scene';
 
-/** 단계별 하늘 색 띠 (위 → 아래) */
-const BANDS = [
-  ['#3A2475', '#442B84', '#4E3293', '#5A3BA3'],
-  ['#8FCBFF', '#A6D6FF', '#BFE2FF', '#D9ECFF', '#F0F0FF', '#FFE9F2'],
-  ['#8F7BFF', '#A48FFF', '#BBA5FF', '#D2BDFF', '#E9D3FF', '#FFDDF0'],
-  ['#5A35BC', '#8542CC', '#B54FCB', '#E162BC', '#FF82A8', '#FFB09A'],
-  ['#130A33', '#21114E', '#3A1D78', '#6A3CC8', '#B06AE8', '#FFA3CB'],
-  ['#0A0620', '#0D0726', '#130A33', '#190D40'],
-  ['#0D0726', '#170B3A', '#22104F', '#2E1562'],
-  ['#080418', '#0D0726', '#150A36', '#1C0E45'],
-];
-const STARS = [0, 0, 0, 6, 50, 80, 70, 90];
-
-const random = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+/** 산과 격자의 크기 기준(도트). 행성창의 장면 높이와 비슷하게 해야 같은 거리로 보인다 */
+const LAND = 100;
+/** 지평선 높이(장면 높이의 비율). 높이 날수록 낮아진다 */
+const HORIZON = [0.8, 0.76, 0.84, 0.9];
+const skyAt = (stage: number, sky: Sky) => SKIES[stage < 4 ? sky : stage === 4 ? 'evening' : 'night'];
 
 /** shower: 완독한 날의 유성우 */
-export function drawFar(stage: number, W: number, H: number, shower = false): Art {
+export function drawFar(stage: number, W: number, H: number, sky: Sky, shower = false): Art {
   const c = new Canvas(W, H);
+  const P = skyAt(stage, sky);
   const rnd = random(11 + stage);
-  const bands = BANDS[stage]!;
-  c.rect(0, 0, W, H, (x, y) => {
-    const t = (y / H) * bands.length, b = Math.floor(t), f = t - b;
-    return bands[Math.min(bands.length - 1, b + ((f > 0.7 && (x + y) % 2 === 0) || (f > 0.85 && (x + y) % 2 === 1) ? 1 : 0))]!;
-  });
-  for (let i = 0; i < (STARS[stage]! * W) / 230; i++) {
-    const x = Math.floor(rnd() * W), y = Math.floor(rnd() * H * (stage === 4 ? 0.55 : 1)), big = rnd() < 0.12;
-    if (big) [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([a, b]) => c.put(x + a!, y + b!, '#B7A2FF'));
-    c.put(x, y, '#FFFFFF');
+  if (stage < 4) {
+    const hz = Math.round(H * HORIZON[stage]!), sx = W * 0.8, sr = H * 0.4;
+    skyBands(c, P.bands, hz);
+    stars(c, P.stars * 0.7, hz * 0.8, rnd);
+    if (stage) {
+      sunOrMoon(c, P, sx, hz, sr);
+      cloudBand(c, P, W * 0.6, W * 0.8, hz * 0.4, 1);
+      cloudBand(c, P, W * 0.04, W * 0.26, hz * 0.3, 1);
+      land(c, P, hz, LAND, sx, sr);
+    } else desk(c, hz);
+  } else if (stage === 4) {
+    // 대기권을 벗어나는 중: 위는 밤, 아래는 노을
+    skyBands(c, [...SKIES.night.bands.slice(0, 5), ...P.bands.slice(0, 6)], H);
+    stars(c, 55, H * 0.55, rnd);
+    puffs(c, H, random(27), 1.04, P.cloud, P.cloudS);
+  } else {
+    skyBands(c, P.bands.slice(0, 6), H);
+    stars(c, 80, H, rnd);
   }
-  if (stage === 0) {
-    // 스탠드 불빛과 책상
-    const lx = W * 0.82, desk = Math.round(H * 0.8);
-    c.poly([[lx - 9, H * 0.24], [lx + 5, H * 0.24], [lx + 20, desk], [lx - 78, desk]], (x, y) => ((x + y) % 2 ? null : y < H * 0.5 ? '#C98FC0' : '#9A62B0'));
-    c.rect(0, desk, W, H - desk, (x, y) => (y === desk ? '#FFB0D0' : (y - desk) % 5 === 4 ? '#6B2F6E' : '#8A3F80'));
-    c.poly([[lx - 10, H * 0.25], [lx - 4, H * 0.12], [lx + 6, H * 0.12], [lx + 8, H * 0.25]], '#FF5FA2');
-    c.line(lx + 4, H * 0.14, lx + 18, H * 0.34, '#2A1B4A');
-    c.line(lx + 18, H * 0.34, lx + 14, desk, '#2A1B4A');
-    c.rect(Math.round(lx + 7), desk - 2, 15, 3, '#2A1B4A');
-    // 쌓인 책
-    [['#5FD6C6', 4, 34], ['#FF5FA2', 8, 30], ['#FFE27A', 5, 32]].forEach(([col, x, w], i) => {
-      c.rect(Number(x) + 4, desk - 6 * (i + 1), Number(w), 6, (a, b) => (b === desk - 6 * i - 1 ? '#2A1B4A' : a === Number(x) + 9 ? '#FFFFFF' : String(col)));
-    });
-  }
-  if (stage === 1) {
-    const hill = (base: number, amp: number, k: number, top: string, body: string) => {
-      for (let x = 0; x < W; x++) {
-        const t = Math.round(H * base - H * amp * Math.sin(x / k + base * 9));
-        c.rect(x, t, 1, H - t, (_, y) => (y < t + 2 ? top : body));
-      }
-    };
-    hill(0.84, 0.07, 26, '#C9F7EE', '#8FE3D3');
-    hill(0.93, 0.05, 17, '#8FE3D3', '#5FD6C6');
-  }
-  if (stage === 2) {
-    c.ellipse(W * 0.84, H * 0.24, 9, 9, '#FFF1B0');
-    puffs(c, H, random(5), 0.93, '#F3DDFB', '#E2C6F5');
-  }
-  if (stage === 3) {
-    const sx = W * 0.74, sy = H * 0.86, r = H * 0.44;
-    c.ellipse(sx, sy, r, r, (_, y) => {
-      const k = (sy - y) / r;
-      return [0.08, 0.2, 0.33, 0.47].some((g, i) => k > g && k < g + 0.07 - i * 0.012) ? null : k > 0.66 ? '#FFF0A0' : k > 0.33 ? '#FFD27A' : '#FFA070';
-    });
-    c.rect(0, Math.round(sy), W, H, (_, y) => (y === Math.round(sy) ? '#FFD27A' : (y - Math.round(sy)) % 4 === 3 ? '#FF6FB5' : '#7A3FB8'));
-  }
-  if (stage === 4) puffs(c, H, random(27), 1.06, '#FFE3EF', '#F0B4E0');
   if (stage === 5) {
-    // 아래에 둥글게 걸린 지구
-    const R = W * 0.95, cy = H * 0.76 + R;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const d = Math.hypot(x - W * 0.45, y - cy);
-      if (d < R + 3 && d >= R) c.put(x, y, (x + y) % 2 ? '#8FE3FF' : '#5F8CFF');
-      if (d >= R) continue;
-      const land = Math.sin(x / 13) + Math.sin(x / 6 + y / 3) * 0.7 + Math.sin(y / 4) * 0.5;
-      const cloud = Math.sin(x / 9 + y * 1.3) + Math.sin(x / 21) > 1.35;
-      c.put(x, y, d > R - 2 ? '#B4F5FF' : cloud ? '#FFFFFF' : land > 0.75 ? '#5FD6C6' : '#4A6BE0');
-    }
+    // 아래에 둥글게 걸린 지구: 행성처럼 옅은 대기 띠와 같은 색 외곽선
+    const R = W * 0.95, cx = W * 0.45, cy = H * 0.77 + R;
+    c.rect(0, 0, W, H, (x, y) => {
+      const d = R - Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+      if (d < -3) return null;
+      if (d < 0) return c.glaze(x, y, HALO), null;
+      if (d < 1) return MINT.edge;
+      const coast = Math.sin(x / 13) + Math.sin(x / 6 + y / 3) * 0.7 + Math.sin(y / 4) * 0.5;
+      const cloud = Math.sin(x / 11 + y * 0.9) + Math.sin(x / 21);
+      return cloud > 1.4 ? MOON.hi : coast > 0.75 ? VIOLET.body : (x - cx) * 0.25 + d > 17 ? MINT.shade : MINT.body;
+    });
   }
   if (stage === 6) {
-    const px = W * 0.83, py = H * 0.32, r = 13;
-    const ring = (front: boolean) => c.ellipse(px, py, 25, 6, (x, y) => ((y + 0.5 >= py) === front && ((x + 0.5 - px) / 20) ** 2 + ((y + 0.5 - py) / 3.6) ** 2 > 1 ? '#FFE27A' : null));
-    ring(false);
-    c.ellipse(px, py, r, r, (x, y) => (x - px + y - py > 6 || (x - px + y - py > 3 && (x + y) % 2) ? '#C2407F' : Math.floor((y - py + r) / 4) % 2 ? '#FF8CC0' : '#FF6FAE'));
-    ring(true);
-    c.ellipse(W * 0.1, H * 0.76, 5, 5, (x, y) => (x + y > W * 0.1 + H * 0.76 ? '#2F9C92' : '#5FD6C6'));
+    const x = W * 0.83, y = H * 0.3;
+    globe(c, W, H, x, y, 13);
+    const small = new Rig(W, H, 0), u = W * 0.93 - W / 2, v = H * 0.78 - H / 2;
+    small.solid(oval(u, v, 5), MINT, { shade: (a, b) => a - u + b - v - 1 });
+    c.over(small.c);
   }
   if (stage === 7) {
     // 기울어진 은하: 두 갈래 나선을 점으로 찍는다
-    const gx = W * 0.66, gy = H * 0.44;
-    for (let i = 0; i < 2600; i++) {
-      const t = rnd() ** 0.8, arm = i % 2 ? Math.PI : 0;
-      const a = arm + t * 7.5 + (rnd() - 0.5) * (0.5 + t * 0.7), d = 4 + t * W * 0.33;
-      const x = gx + Math.cos(a) * d, y = gy + Math.sin(a) * d * 0.4 + Math.cos(a) * d * -0.12;
-      c.put(x, y, t < 0.18 ? '#FFF6D8' : t < 0.42 ? '#FFA3CB' : t < 0.7 ? '#C46BE8' : '#6A4FD0');
+    const gx = W * 0.8, gy = H * 0.4;
+    for (let i = 0; i < 2200; i++) {
+      const t = rnd() ** 0.8, a = (i % 2 ? Math.PI : 0) + t * 7.5 + (rnd() - 0.5) * (0.5 + t * 0.7), d = 4 + t * W * 0.27;
+      const x = Math.floor((gx + Math.cos(a) * d) / 2) * 2, y = Math.floor((gy + Math.sin(a) * d * 0.4 - Math.cos(a) * d * 0.3) / 2) * 2;
+      c.rect(x, y, 2, 2, t < 0.18 ? GOLD.hi : t < 0.42 ? PINK.body : t < 0.7 ? VIOLET.shade : VIOLET.edge);
     }
-    c.ellipse(gx, gy, 9, 5, (x, y) => (Math.hypot((x - gx) / 9, (y - gy) / 5) < 0.6 ? '#FFFFFF' : '#FFE9B0'));
+    c.ellipse(gx, gy, 9, 5, (x, y) => (Math.hypot((x - gx) / 9, (y - gy) / 5) < 0.6 ? '#FFFFFF' : GOLD.body));
   }
-  if (shower) {
-    [[0.12, 0.3], [0.3, 0.14], [0.55, 0.24], [0.7, 0.5], [0.86, 0.16], [0.97, 0.42]].forEach(([fx, fy], i) => {
-      for (let k = 0; k < 14; k++) c.rect(Math.round(W * fx!) - k, Math.round(H * fy! - k * 0.45), 1, 2, k < 3 ? '#FFFFFF' : k < 8 ? '#FFE27A' : i % 2 ? '#FFA3CB' : '#B7A2FF');
-    });
-  }
+  if (shower) [[0.12, 0.3], [0.3, 0.12], [0.55, 0.2], [0.7, 0.42], [0.86, 0.12], [0.97, 0.34]].forEach(([fx, fy]) => meteor(c, P, W * fx!, H * fy!, 13));
   return c.toArt();
+}
+
+/** 0단계의 책상: 스탠드와 쌓인 책 */
+function desk(c: Canvas, top: number) {
+  const { W, H } = c, lamp = W * 0.82;
+  c.poly([[lamp - 9, H * 0.26], [lamp + 5, H * 0.26], [lamp + 20, top], [lamp - 78, top]], (x, y) => ((x + y) % 2 ? null : '#FFF1B0'));
+  const r = new Rig(W, H, 0), u = (x: number) => x - W / 2, v = (y: number) => y - H / 2;
+  r.solid(box(u(-2), v(top), u(W + 2), v(H + 2)), VIOLET, { mark: (_, b) => (Math.floor(b - v(top)) % 6 === 5 ? VIOLET.edge : VIOLET.shade) });
+  r.flat(poly([u(lamp + 3), v(H * 0.16)], [u(lamp + 5), v(H * 0.13)], [u(lamp + 20), v(H * 0.36)], [u(lamp + 17), v(top)], [u(lamp + 15), v(top)], [u(lamp + 17), v(H * 0.37)]), ROCK.edge);
+  r.solid(box(u(lamp + 7), v(top - 3), u(lamp + 25), v(top + 1)), ROCK);
+  r.solid(poly([u(lamp - 11), v(H * 0.27)], [u(lamp - 4), v(H * 0.11)], [u(lamp + 6), v(H * 0.11)], [u(lamp + 9), v(H * 0.27)]), PINK, { shade: (a) => a - u(lamp + 2) });
+  ([[MINT, 5, 35], [PINK, 9, 31], [GOLD, 6, 33]] as const).forEach(([m, x, w], i) => {
+    const b = v(top - 7 * i);
+    r.solid(box(u(x), b - 7, u(x + w), b + 1), m, { mark: (a) => (a > u(x + 5) && a < u(x + 8) ? m.hi : null), shade: (_, q) => q - b + 2.5 });
+  });
+  c.over(r.c);
+}
+
+/** 먼 고리 행성. 무늬와 고리는 행성창의 행성과 같고, 기체와 나란해 보이지 않게 반대쪽으로 기울인다 */
+function globe(c: Canvas, W: number, H: number, x: number, y: number, R: number) {
+  const tilt = -26, a = (tilt * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+  const r = new Rig(W, H, tilt), dx = x - W / 2, dy = y - H / 2;
+  const u = dx * cos - dy * sin, v = dx * sin + dy * cos;
+  // 화면의 오른쪽 아래 방향: 기울여도 빛은 왼쪽 위에서 온다
+  const lu = (cos - sin) * 0.7, lv = (cos + sin) * 0.7;
+  const ring = (front: boolean) => {
+    const half = (ru: number, rv: number) => (p: number, q: number) => (q >= v) === front && oval(u, v, ru, rv)(p, q);
+    r.flat((p, q) => half(R * 1.95, R * 0.52)(p, q) && !oval(u, v, R * 1.6, R * 0.34)(p, q), PINK.band);
+  };
+  r.solid(oval(u, v, R), ORANGE, {
+    mark: (_, q) => (Math.floor((q - v + R) / 4) % 3 === 1 ? ORANGE.band : null),
+    shade: (p, q) => (p - u) * lu + (q - v) * lv - R * 0.35,
+    hi: spot(u - lu * R * 0.6, v - lv * R * 0.6, 3.5),
+  });
+  r.halo();
+  const body = r.c.g.map((row) => [...row]);
+  ring(false);
+  body.forEach((row, b) => row.forEach((col, p) => col && col !== HALO && r.c.put(p, b, col)));
+  ring(true);
+  c.over(r.c);
 }
 
 /** 바닥에 뭉게뭉게 깔린 구름. 가로로 이어진다 */
@@ -112,41 +115,49 @@ function puffs(c: Canvas, H: number, rnd: () => number, base: number, top: strin
   for (let x = 0; x < c.W; x += 11) {
     const r = 8 + rnd() * 8, y = H * base + rnd() * 4;
     for (const dx of [-c.W, 0, c.W]) c.ellipse(x + dx, y + 2, r, r, body);
-    for (const dx of [-c.W, 0, c.W]) c.ellipse(x + dx - 1, y, r - 1, r - 1, (a, b) => (b < y - r * 0.25 ? top : null));
+    for (const dx of [-c.W, 0, c.W]) c.ellipse(x + dx - 1, y, r - 1, r - 1, (_, b) => (b < y - r * 0.25 ? top : null));
   }
 }
 
 /** near가 가로뿐 아니라 아래로도 한 칸(H) 흐르는 단계 */
 export const flowsDown = (stage: number) => stage === 4;
 
-export function drawNear(stage: number, W: number, H: number): Art {
+export function drawNear(stage: number, W: number, H: number, sky: Sky): Art {
   const c = new Canvas(W, H);
+  const P = skyAt(stage, sky);
   const rnd = random(23 + stage);
   const wrap = (x: number) => ((x % W) + W) % W;
-  const strip = (x: number, y: number, w: number, top: string, body: string) => {
-    for (let i = 0; i < w; i++) {
-      c.put(wrap(x + i), y + 2, body);
-      if (i > 1 && i < w - 2) c.put(wrap(x + i), y + 1, top);
-      if (i > w * 0.25 && i < w * 0.7) c.put(wrap(x + i), y, top);
-    }
-  };
   const many = (n: number, fn: (x: number, y: number) => void) => {
     for (let i = 0; i < n; i++) fn(Math.floor(((i + rnd() * 0.7) / n) * W), Math.floor(H * (0.08 + rnd() * 0.8)));
   };
-  if (stage === 0) many(9, (x, y) => c.put(x, y * 0.8, '#FFE27A'));
-  if (stage === 1) many(5, (x, y) => strip(x, y * 0.7, 18 + (x % 12), '#FFFFFF', '#DDEBFF'));
-  if (stage === 2) puffs(c, H, rnd, 1.03, '#FFFFFF', '#F3DDFB');
-  if (stage === 3) many(6, (x, y) => strip(x, y * 0.85, 22 + (x % 16), '#FFC3D8', '#E88AC0'));
+  if (stage === 0) many(9, (x, y) => c.put(x, y * 0.8, GOLD.body));
+  // 행성창의 구름 띠와 같은 모양
+  if (stage === 1 || stage === 3) {
+    many(4, (x, y) => {
+      const w = 20 + (x % 14), top = Math.round(y * 0.75);
+      for (let i = 0; i < w; i++) {
+        if (i >= 4 && i < w - 5) c.put(wrap(x + i), top, P.cloud);
+        c.put(wrap(x + i), top + 1, P.cloud);
+        c.put(wrap(x + i), top + 2, P.cloudS);
+      }
+    });
+  }
+  if (stage === 2) puffs(c, H, rnd, 1.08, P.cloud, P.cloudS);
   if (stage === 4) {
     // 로켓은 위로 솟으므로 별빛이 왼쪽 아래로 흐른다: 위아래로도 이어지는 빗금
-    many(11, (x, y) => { for (let i = 0; i < 9; i++) c.put(wrap(x + i), (y - Math.round((i * H) / W) + H) % H, i < 3 ? '#FFFFFF' : i < 6 ? '#D9B8FF' : '#8E5BD6'); });
+    many(11, (x, y) => { for (let i = 0; i < 9; i++) c.put(wrap(x + i), (y - Math.round((i * H) / W) + H) % H, i < 3 ? '#FFFFFF' : i < 6 ? VIOLET.body : VIOLET.shade); });
   }
-  if (stage === 5 || stage === 7) many(8, (x, y) => { for (let i = 0; i < 5; i++) c.put(wrap(x + i), y, i < 2 ? '#FFFFFF' : '#8468E8'); });
+  if (stage === 5 || stage === 7) many(8, (x, y) => { for (let i = 0; i < 5; i++) c.put(wrap(x + i), y, i < 2 ? '#FFFFFF' : VIOLET.shade); });
   if (stage === 6) {
-    many(6, (x, y) => {
-      const r = 2 + (x % 4);
-      for (const dx of [-W, 0, W]) c.ellipse(x + dx, y, r + 1, r, (a, b) => (a - x - dx + b - y > r * 0.4 ? '#6E6785' : '#A39DB8'));
+    const r = new Rig(W, H, 0);
+    many(5, (x, y) => {
+      const n = 3 + (x % 3);
+      for (const dx of [-W, 0, W]) {
+        const u = x + dx - W / 2, v = y - H / 2;
+        r.solid(oval(u, v, n + 1, n), ROCK, { shade: (a, b) => a - u + b - v - n * 0.4 });
+      }
     });
+    c.over(r.c);
   }
   return c.toArt();
 }

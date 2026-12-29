@@ -3,22 +3,6 @@ import type { Art } from './PixelArt.vue';
 
 export type Fill = string | ((x: number, y: number) => string | null);
 
-/** 두 배로 키우며 계단진 모서리를 다듬는다 (Scale2x) */
-function scale2x(g: (string | null)[][]): (string | null)[][] {
-  const out: (string | null)[][] = [];
-  g.forEach((row, y) => {
-    const up: (string | null)[] = [], down: (string | null)[] = [];
-    row.forEach((p, x) => {
-      const a = g[y - 1]?.[x] ?? null, d = g[y + 1]?.[x] ?? null, l = row[x - 1] ?? null, r = row[x + 1] ?? null;
-      const mix = a !== d && l !== r;
-      up.push(mix && l === a ? l : p, mix && a === r ? r : p);
-      down.push(mix && l === d ? l : p, mix && d === r ? r : p);
-    });
-    out.push(up, down);
-  });
-  return out;
-}
-
 export class Canvas {
   readonly g: (string | null)[][];
   constructor(readonly W: number, readonly H: number) {
@@ -79,25 +63,16 @@ export class Canvas {
     }
     edge.forEach(([x, y]) => this.put(x, y, c));
   }
-  /**
-   * 기울인 새 판(w×h, 가운데 기준). 각도는 도 단위, 양수면 오른쪽이 올라간다.
-   * 그냥 돌리면 도트가 뭉개지므로 8배로 매끈하게 키운 다음(Scale2x 세 번) 한 점씩 골라 온다
-   */
-  turned(degrees: number, w: number, h: number): Canvas {
-    let g = this.g;
-    for (let i = 0; i < 3; i++) g = scale2x(g);
-    const out = new Canvas(w, h);
-    const a = (degrees * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const dx = x + 0.5 - w / 2, dy = y + 0.5 - h / 2;
-      const u = dx * cos - dy * sin + this.W / 2, v = dx * sin + dy * cos + this.H / 2;
-      out.g[y]![x] = g[Math.floor(v * 8)]?.[Math.floor(u * 8)] ?? null;
-    }
-    return out;
+  /** 반투명한 색(#RRGGBBAA)을 이미 칠한 색 위에 섞는다 */
+  glaze(x: number, y: number, c: string) {
+    const under = this.get(x, y);
+    if (c.length < 9 || under?.length !== 7) return this.put(x, y, c);
+    const part = (s: string, i: number) => parseInt(s.slice(i, i + 2), 16), a = part(c, 7) / 255;
+    this.put(x, y, '#' + [1, 3, 5].map((i) => Math.round(part(under, i) * (1 - a) + part(c, i) * a).toString(16).padStart(2, '0')).join(''));
   }
   /** 다른 판을 위에 얹는다 (같은 크기) */
   over(top: Canvas) {
-    top.g.forEach((row, y) => row.forEach((c, x) => c && this.put(x, y, c)));
+    top.g.forEach((row, y) => row.forEach((c, x) => c && this.glaze(x, y, c)));
   }
   private fill(x: number, y: number, c: Fill) {
     const col = typeof c === 'function' ? c(x, y) : c;

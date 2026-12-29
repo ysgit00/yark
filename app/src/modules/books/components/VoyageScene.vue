@@ -2,6 +2,7 @@
 // 비행선 장면: 멈춘 하늘 + 흐르는 가까운 배경 + 기체. 평소에는 천천히 떠가고, on이면(읽는 중인 책이 있으면) 불이 켜지고 빨라진다
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import PixelArt from '../../../core/pixel/PixelArt.vue';
+import { useSky } from '../../../core/pixel/scene';
 import { drawShip, frameMs, POSES, SHIP_DOTS } from '../pixel/ships';
 import { drawFar, drawNear, flowsDown } from '../pixel/sky';
 
@@ -9,6 +10,7 @@ const props = defineProps<{ stage: number; on: boolean; shower?: boolean }>();
 const DOT = 1.5; // 행성과 같은 도트 크기(px)
 const H = 120;
 
+const sky = useSky();
 const el = ref<HTMLElement>();
 const width = ref(324);
 let observer: ResizeObserver | undefined;
@@ -19,8 +21,8 @@ onMounted(() => {
 onBeforeUnmount(() => observer?.disconnect());
 
 const dots = computed(() => Math.round(width.value / DOT));
-const far = computed(() => drawFar(props.stage, dots.value, H / DOT, props.shower));
-const near = computed(() => drawNear(props.stage, dots.value, H / DOT));
+const far = computed(() => drawFar(props.stage, dots.value, H / DOT, sky.value, props.shower));
+const near = computed(() => drawNear(props.stage, dots.value, H / DOT, sky.value));
 const frames = computed(() => (props.on ? [drawShip(props.stage, true, 0), drawShip(props.stage, true, 1)] : [drawShip(props.stage)]));
 const down = computed(() => flowsDown(props.stage));
 const shipStyle = computed(() => {

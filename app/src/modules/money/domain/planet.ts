@@ -69,7 +69,3 @@ export function planetState(
   const rose = now > stageOf(netWorthAt(accounts, transactions, addDays(today, -1), holdingsAt));
   return { stage, netWorth, progress, remaining, surface: surfaceOf(pace), pace, shower: cameIn || rose };
 }
-
-/** 시간대별 하늘: 아침 6~11시, 낮 11~17시, 저녁 17~20시, 밤 */
-export type Sky = 'morning' | 'day' | 'evening' | 'night';
-export const skyOf = (hour: number): Sky => (hour >= 6 && hour < 11 ? 'morning' : hour >= 11 && hour < 17 ? 'day' : hour >= 17 && hour < 20 ? 'evening' : 'night');

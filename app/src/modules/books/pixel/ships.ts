@@ -1,233 +1,207 @@
-// 비행선 8단계 (docs/BOOKS.md '비행선'). 수평으로 그린 뒤 POSES대로 기울이고, 외곽선은 그다음에 두른다.
-// 행성과 도트 밀도를 맞추는 규칙: 무늬와 선은 2도트 이상, 한 면은 세 톤, 점 섞기는 중간 → 어두운 톤 경계 한 곳만, 확대·축소 없음
-import { Canvas } from '../../../core/pixel/canvas';
+// 비행선 8단계 (docs/BOOKS.md '비행선'). 행성과 같은 재질(core/pixel/materials)과 칠하는 법(core/pixel/rig)을 쓴다.
+// 좌표는 기체 가운데가 원점, u는 앞(오른쪽), v는 아래. 빛은 왼쪽 위에서 온다
+import { GLASS, GOLD, LAMP, MINT, MOON, ORANGE, PINK, ROCK, VIOLET, type Material } from '../../../core/pixel/materials';
+import { beyond, box, hull, oval, poly, Rig, rod, spot } from '../../../core/pixel/rig';
 import type { Art } from '../../../core/pixel/PixelArt.vue';
 
-const INK = '#2A1B4A';
-const WHITE = '#FFFFFF', PALE = '#E4DAF8', LILAC = '#B7A2FF', VIOLET = '#8468E8', DEEP = '#4E33B0';
-const PINK = '#FF5FA2', PINK_HI = '#FFA3CB', PINK_LO = '#D6246E';
-const MINT = '#5FD6C6', MINT_HI = '#B4F5EA', MINT_LO = '#2F9C92';
-const LIGHT = '#FFE27A', FIRE = '#FF9A4D', GLASS = '#8FE3FF', STEEL = '#8C7FAE';
+const PAPER: Material = { ...MOON, body: '#FFFFFF', shade: '#D6CEF2' };
 
-type Tones = readonly [hi: string, mid: string, lo: string];
-const PAPER: Tones = [WHITE, PALE, LILAC];
-const ROSE: Tones = [PINK_HI, PINK, PINK_LO];
-const TEAL: Tones = [MINT_HI, MINT, MINT_LO];
-const GOLD: Tones = ['#FFF3B8', LIGHT, '#D99A35'];
-const HULL: Tones = [PALE, LILAC, VIOLET];
-const METAL: Tones = [PALE, STEEL, '#5F5388'];
+/** 몸체를 그리고, 옅은 띠를 두른 뒤 그 위에 얹을 것(불꽃·바람)을 그리는 함수를 돌려준다 */
+type Draw = (r: Rig, on: boolean, frame: number) => (() => void) | void;
 
-/** 위에서 아래로 세 톤. 밝은 띠는 또렷하게, 어두운 쪽 경계만 점을 섞는다 */
-const shade = (top: number, bottom: number, [hi, mid, lo]: Tones) => (x: number, y: number) => {
-  const t = (y + 0.5 - top) / (bottom - top), mix = 1 / (bottom - top);
-  if (t < 0.24) return hi;
-  return t > 0.66 + mix || (t > 0.66 - mix && (x + y) % 2) ? lo : mid;
-};
-/** 2도트 굵기의 선 */
-const bar = (c: Canvas, x1: number, y1: number, x2: number, y2: number, col: string) => {
-  const flat = Math.abs(x2 - x1) > Math.abs(y2 - y1);
-  c.line(x1, y1, x2, y2, col);
-  c.line(x1 + (flat ? 0 : 1), y1 + (flat ? 1 : 0), x2 + (flat ? 0 : 1), y2 + (flat ? 1 : 0), col);
-};
-/** 둥근 통: 위아래 가장자리 곡선 사이를 세 톤으로 */
-function tube(c: Canvas, x0: number, x1: number, top: (x: number) => number, bottom: (x: number) => number, tones: Tones) {
-  for (let x = x0; x < x1; x++) {
-    const a = Math.round(top(x)), b = Math.round(bottom(x));
-    c.rect(x, a, 1, b - a, shade(a, b, tones));
-  }
+/** (u, v)에서 angle(도, 180 = 뒤, 90 = 아래)로 뿜는 불꽃. frame마다 길이가 바뀐다 */
+function flame(r: Rig, u: number, v: number, len: number, half: number, frame: number, angle = 180, cool = false) {
+  const a = (angle * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+  const jet = (l: number, h: number) => (pu: number, pv: number) => {
+    const along = (pu - u) * cos + (pv - v) * sin, side = Math.abs((pv - v) * cos - (pu - u) * sin);
+    return along >= 0 && along <= l && side <= h * Math.sqrt(1 - along / l);
+  };
+  const n = len - frame * 4;
+  const [outer, mid, core] = cool ? [MINT.shade, MINT.body, MINT.hi] : [PINK.band, ORANGE.body, GOLD.hi];
+  r.flat(jet(n, half), outer!);
+  r.flat(jet(n * 0.72, half * 0.75), mid!);
+  r.flat(jet(n * 0.4, half * 0.5), core!);
 }
-/** 뒤로 뿜는 불꽃. (x, y)가 분사구, frame마다 길이가 바뀐다 */
-function flame(c: Canvas, x: number, y: number, len: number, half: number, frame: number) {
-  const n = len - frame * 3;
-  for (let i = 0; i < n; i++) {
-    const h = Math.round(half * (1 - i / n));
-    c.rect(x - i, y - h, 1, h * 2 + 1, i < n * 0.4 ? LIGHT : i < n * 0.75 ? FIRE : PINK);
-  }
+/** 둥근 창 */
+function porthole(r: Rig, u: number, v: number, size: number, rim: Material = VIOLET) {
+  r.solid(oval(u, v, size), rim);
+  r.solid(oval(u, v, size - 2), GLASS, { shade: beyond(u + 1, v + 1, 1, 1) });
+  r.dot(u - size * 0.3, v - size * 0.3, GLASS.hi);
 }
 
-/** c: 외곽선을 두를 몸체, fx: 그 위에 외곽선 없이 얹는 것 (줄·바람·프로펠러) */
-type Draw = (c: Canvas, on: boolean, frame: number, fx: Canvas) => void;
-
-const paper: Draw = (c) => {
-  c.poly([[16, 21], [57, 9], [77, 46], [35, 59]], WHITE);
-  c.poly([[77, 46], [35, 59], [31, 51], [73, 38]], PALE);
-  c.poly([[48, 12], [57, 9], [62, 18]], LILAC);
-  bar(c, 36, 17, 54, 50, LILAC);
-  bar(c, 35, 17, 25, 36, LILAC);
-  bar(c, 38, 17, 63, 27, LILAC);
+const paper: Draw = (r) => {
+  const sheet = poly([-23, -27], [13, -27], [23, -17], [23, 27], [-23, 27]);
+  r.solid(sheet, PAPER, { shade: beyond(9, 13, 1, 1) });
+  // 접은 자국: 가운데 선과 종이비행기 코가 될 두 선
+  [rod(0, -25, 0, 25, 1.6), rod(0, -25, -21, -4, 1.6), rod(0, -25, 21, -4, 1.6)].forEach((s) => r.flat(s, MOON.shade));
+  r.solid(poly([13, -27], [23, -17], [13, -17]), VIOLET);
 };
 
-const paperPlane: Draw = (c, on, frame, fx) => {
-  c.poly([[90, 23], [10, 12], [31, 29]], (x, y) => (y < 17 + (x - 10) * 0.08 ? WHITE : PALE));
-  c.poly([[90, 23], [31, 29], [36, 51]], VIOLET);
-  c.poly([[90, 23], [36, 51], [44, 37]], DEEP);
-  c.poly([[90, 23], [44, 36], [66, 52]], (x, y) => (x + y > 108 || (x + y > 104 && (x >> 1) % 2) ? PALE : WHITE));
-  if (on) [[2, 20, 13], [8, 32, 14], [0, 43, 20]].forEach(([x, y, n], i) => fx.rect(x! + ((frame + i) % 2) * 3, y!, n!, 2, WHITE));
+const paperPlane: Draw = (r, on, frame) => {
+  r.solid(poly([42, -9], [-38, -20], [-17, -3]), PAPER, { shade: beyond(0, -9, -0.1, 1) });
+  r.solid(poly([42, -9], [-17, -3], [-12, 19]), VIOLET, { shade: beyond(-8, 4, -0.4, 1) });
+  r.solid(poly([42, -9], [-4, 4], [18, 20]), PAPER, { shade: beyond(17, 9, 0.5, 1) });
+  return () => {
+    if (on) [[-46, -12, 13], [-40, 2, 14], [-48, 13, 20]].forEach(([u, v, n], i) => r.flat(box(u! + ((frame + i) % 2) * 3, v!, u! + ((frame + i) % 2) * 3 + n!, v! + 2), '#FFFFFF'));
+  };
 };
 
-const balloon: Draw = (c, on, frame, fx) => {
-  const cx = 48, top = 1, bottom = 45;
-  for (let y = top; y < bottom; y++) {
-    const t = (y - top) / (bottom - top);
-    const half = t < 0.45 ? 24 * Math.sqrt(1 - ((0.45 - t) / 0.45) ** 2) : 24 - 17 * ((t - 0.45) / 0.55) ** 1.6;
-    for (let x = Math.ceil(cx - half); x < cx + half; x++) {
-      const u = (x + 0.5 - cx) / half;
-      const stripe = Math.floor((Math.asin(Math.max(-1, Math.min(1, u))) / Math.PI + 0.5) * 5);
-      const dark = u > 0.6 || (u > 0.52 && (x + y) % 2 === 0);
-      c.put(x, y, stripe === 2 ? PINK : stripe % 4 ? WHITE : dark ? MINT_LO : MINT);
-      if (dark && stripe % 2) c.put(x, y, LILAC);
-    }
-  }
+const balloon: Draw = (r, on, frame) => {
+  const R = 23, cv = -11;
+  /** 풍선 반폭: 위는 원, 아래는 오므라든다 */
+  const half = (v: number) => (v < cv ? Math.sqrt(Math.max(0, R * R - (v - cv) ** 2)) : R - 17 * Math.max(0, (v - cv) / 27) ** 1.8);
   const lag = on && frame ? 1 : 0; // 바구니는 풍선보다 늦게 따라온다
-  c.rect(40 + lag, 53, 16, 3, '#8A4B2A');
-  c.rect(41 + lag, 56, 14, 7, (x) => (x > 50 + lag ? '#B06A38' : '#D98B4F'));
-  [42, 52].forEach((x) => bar(fx, x, 45, x + lag, 52, INK));
-  if (on) fx.rect(46, 47 + frame, 4, 5 - frame, FIRE);
-};
-
-const propPlane: Draw = (c, on, frame, fx) => {
-  c.poly([[8, 10], [18, 10], [28, 28], [12, 30]], shade(8, 34, ROSE));
-  c.poly([[9, 27], [28, 22], [58, 20], [76, 23], [80, 32], [76, 41], [56, 44], [28, 38]], shade(20, 44, ROSE));
-  c.poly([[43, 21], [49, 11], [60, 11], [67, 21]], (x, y) => (x + y < 66 ? WHITE : GLASS));
-  c.rect(74, 24, 4, 17, LIGHT);
-  c.poly([[34, 30], [62, 30], [52, 39], [22, 39]], (_, y) => (y > 36 ? LILAC : WHITE));
-  c.poly([[6, 26], [22, 26], [18, 32], [2, 32]], (_, y) => (y > 29 ? LILAC : WHITE));
-  c.rect(50, 44, 3, 7, STEEL);
-  c.rect(64, 42, 3, 9, STEEL);
-  [51.5, 65.5].forEach((x) => {
-    c.ellipse(x, 54, 5, 5, '#5F5388');
-    c.ellipse(x, 54, 2, 2, PALE);
+  [-5, 5].forEach((u) => r.flat(rod(u, 14, u + lag, 24, 1.6), ORANGE.edge));
+  const envelope = hull(-R, R, () => cv - R, () => 16);
+  r.solid((u, v) => envelope(u, v) && Math.abs(u) <= half(v), PINK, {
+    mark: (u, v) => (Math.floor((Math.asin(Math.max(-1, Math.min(1, u / half(v)))) / Math.PI + 0.5) * 5) % 2 ? MOON : null),
+    shade: (u, v) => u * 0.75 + (v - cv) * 0.65 - R * 0.5,
+    hi: spot(-10, cv - 10, 6.5),
   });
-  c.ellipse(80, 32, 5, 4, WHITE);
-  if (!on) fx.rect(85, 18, 2, 28, INK);
-  else if (frame) fx.rect(85, 15, 2, 34, '#FFFFFFB0');
-  else [15, 24, 33, 42].forEach((y) => fx.rect(85, y, 2, 6, '#FFFFFFD0'));
+  r.solid(box(-7 + lag, 23, 8 + lag, 33), ORANGE, { shade: beyond(3 + lag, 29, 1, 0.6) });
+  r.solid(box(-8 + lag, 22, 9 + lag, 26), GOLD);
+  return () => { if (on) flame(r, 0.5, 21, 8, 3, frame * 0.6, -90); };
 };
 
-const rocket: Draw = (c, on, frame) => {
-  if (on) flame(c, 18, 32, 18, 7, frame);
-  c.poly([[42, 20], [18, 6], [12, 6], [24, 24]], shade(4, 28, TEAL));
-  c.poly([[42, 44], [18, 58], [12, 58], [24, 40]], MINT_LO);
-  c.rect(17, 25, 6, 14, STEEL);
-  c.poly([[22, 21], [44, 18], [64, 19], [78, 24], [90, 32], [78, 40], [64, 45], [44, 46], [22, 43]], shade(18, 46, PAPER));
-  c.poly([[69, 20], [78, 24], [90, 32], [78, 40], [69, 43]], shade(18, 46, ROSE));
-  c.rect(28, 20, 4, 24, PINK);
-  c.ellipse(54, 31, 7, 7, DEEP);
-  c.ellipse(54, 31, 5, 5, GLASS);
-  c.rect(51, 28, 3, 3, WHITE);
+const propPlane: Draw = (r, on, frame) => {
+  const body = hull(-36, 30, (u) => (u < 0 ? -10 - u * 0.2 : -10), (u) => (u < 4 ? 11 + (u - 4) * 0.27 : 11));
+  r.solid(poly([-2, -8], [4, -19], [15, -19], [21, -8]), GLASS, { shade: beyond(13, -13, 1, 0.6) });
+  r.solid(poly([-37, -6], [-39, -22], [-30, -22], [-17, -6]), PINK, { shade: beyond(-26, -13, 1, 0.8) });
+  [2, 17].forEach((u) => {
+    r.flat(rod(u, 9, u + 1, 20, 2.4), ROCK.edge);
+    r.solid(oval(u + 1, 21, 5), ROCK, { shade: beyond(u + 2, 22, 1, 1) });
+  });
+  r.solid(body, PINK, { shade: beyond(0, 3, 0.12, 1), hi: spot(-8, -5, 13, 3.5) });
+  r.solid(hull(23, 32, (u) => -10 + Math.max(0, u - 29) * 0.8, (u) => 11 - Math.max(0, u - 29) * 0.8), GOLD, { shade: beyond(27, 3, 0.12, 1) });
+  r.solid(poly([-13, 0], [17, 0], [6, 11], [-27, 11]), MOON, { shade: beyond(0, 7, 0, 1) });
+  r.solid(poly([-44, -4], [-27, -4], [-32, 2], [-49, 2]), MOON);
+  r.solid(oval(33, 0.5, 5, 4.5), MOON, { shade: beyond(34, 2, 1, 1) });
+  return () => {
+    if (!on) return r.flat(box(38, -14, 40.4, 15), MOON.edge);
+    if (frame) r.flat(box(38, -18, 40.4, 19), '#FFFFFFB0');
+    else [-18, -8, 3, 13].forEach((v) => r.flat(box(38, v, 40.4, v + 6), '#FFFFFFD0'));
+  };
 };
 
-const shuttle: Draw = (c, on, frame) => {
-  if (on) {
-    flame(c, 11, 28, 11, 3, frame);
-    flame(c, 11, 38, 11, 3, 1 - frame);
-  }
-  c.poly([[14, 24], [6, 4], [16, 4], [36, 22]], (x, y) => (x < 9 + y * 0.42 ? PINK : y > 16 ? LILAC : PALE));
-  c.rect(11, 25, 5, 6, STEEL);
-  c.rect(11, 35, 5, 6, STEEL);
-  c.poly([[15, 22], [66, 20], [78, 24], [90, 34], [86, 40], [70, 43], [15, 43]], shade(12, 47, [WHITE, WHITE, DEEP]));
-  c.poly([[56, 37], [30, 37], [8, 52], [14, 55], [44, 49]], (_, y) => (y > 49 ? DEEP : y > 45 ? LILAC : PALE));
-  c.poly([[70, 24], [77, 25], [83, 30], [71, 30]], GLASS);
-  c.rect(28, 25, 28, 6, PALE);
-  c.rect(32, 27, 6, 2, PINK);
-  c.rect(46, 27, 6, 2, MINT_LO);
+const rocket: Draw = (r, on, frame) => {
+  const half = (u: number) => (u < 2 ? 13 - ((2 - u) / 28) ** 2 * 4 : 13 * (1 - ((u - 2) / 38) ** 2));
+  const body = (u0: number, u1: number) => hull(u0, u1, (u) => -half(u), half);
+  r.solid(poly([-2, -10], [-24, -25], [-33, -25], [-24, -7]), MINT, { shade: beyond(-18, -14, 1, 0.8) });
+  r.solid(poly([-2, 10], [-24, 25], [-33, 25], [-24, 7]), MINT, { shade: beyond(-18, 12, 0.2, 1) });
+  r.solid(box(-31, -7, -23, 7.5), ROCK, { shade: beyond(0, 1, 0, 1) });
+  r.solid(body(-26, 40), MOON, { shade: beyond(0, 3.5, 0.12, 1), hi: spot(-3, -7, 9, 3) });
+  r.solid(body(21, 40), PINK, { shade: beyond(26, 2, 0.12, 1), hi: spot(25, -4.5, 4, 2.6) });
+  r.solid(body(-14, -8), PINK, { shade: beyond(0, 3, 0.12, 1) });
+  porthole(r, 6, -1, 8);
+  r.solid(poly([-17, -2], [-28, -2], [-35, 1], [-28, 4], [-17, 4]), MINT);
+  return () => { if (on) flame(r, -31, 0, 21, 7, frame); };
 };
 
-const probe: Draw = (c, on, frame, fx) => {
-  /** 비스듬히 누운 태양 전지판: 왼쪽 위 모서리, 가로 길이, 아래로 갈수록 밀리는 거리, 높이 */
-  const panel = (x: number, y: number, w: number, sx: number, h: number) => {
-    c.poly([[x, y], [x + w, y], [x + w + sx, y + h], [x + sx, y + h]], (a, b) => {
-      const u = a - x - (sx * (b - y)) / h;
-      return b < y + 2 ? PALE : u > w * 0.36 && u < w * 0.52 ? GLASS : Math.floor(u) % 12 > 9 ? LILAC : '#5A48D0';
+const shuttle: Draw = (r, on, frame) => {
+  const top = (u: number) => (u < 20 ? -10 : -10 + ((u - 20) / 22) ** 2 * 14);
+  const bottom = (u: number) => (u < 26 ? 10 : 10 - ((u - 26) / 16) ** 2 * 6);
+  r.solid(poly([-35, -8], [-45, -28], [-35, -28], [-13, -8]), PINK, { shade: beyond(-26, -15, 1, 0.8) });
+  [-5.5, 5].forEach((v) => r.solid(box(-43, v - 3.5, -34, v + 4), ROCK, { shade: beyond(0, v + 1, 0, 1) }));
+  r.solid(hull(-37, 42, top, bottom), MOON, {
+    mark: (u, v) => (v > 5.5 - Math.max(0, u - 24) * 0.1 ? VIOLET.shade : null),
+    shade: beyond(0, 2.5, 0.08, 1),
+    hi: spot(10, -6, 9, 2.6),
+  });
+  // 화물칸 문
+  r.solid(box(-25, -7.5, 5, -0.5), VIOLET, { mark: (u) => (Math.floor((u + 25) / 6) % 2 ? VIOLET.band : null) });
+  r.solid(hull(24, 36, (u) => top(u) + 2, () => -0.5), GLASS, { shade: beyond(31, -2, 1, 0.5) });
+  r.solid(poly([10, 5], [-16, 5], [-42, 22], [-36, 25], [-5, 17]), MOON, { shade: beyond(-14, 15, 0.25, 1) });
+  r.flat((u, v) => poly([-12, 5], [-16, 5], [-42, 22], [-38, 23])(u, v) && !poly([-10, 5], [-14, 5], [-44, 25], [-38, 25])(u, v), PINK.band, true);
+  return () => {
+    if (!on) return;
+    flame(r, -43, -5, 15, 3.5, frame);
+    flame(r, -43, 5.5, 15, 3.5, 1 - frame);
+  };
+};
+
+const probe: Draw = (r, on, frame) => {
+  /** 태양 전지 날개: 몸통 쪽 u0에서 바깥 u1까지, 칸을 나눈 판 두 장 */
+  const wing = (dir: 1 | -1) => {
+    r.solid(rod(dir * 9, 3, dir * 20, 3, 4), ROCK);
+    [[16, 31], [32, 47]].forEach(([a, b]) => {
+      const u0 = dir > 0 ? a! : -b!, u1 = dir > 0 ? b! : -a!;
+      r.solid(box(u0, -6, u1, 12), VIOLET, {
+        mark: (u, v) => (Math.abs(u - (u0 + u1) / 2) < 0.8 || Math.abs(v - 3) < 0.8 ? VIOLET.hi : null),
+        shade: (u, v) => (Math.abs(u - (u0 + u1) / 2) < 0.8 || Math.abs(v - 3) < 0.8 ? -9 : (u - (u0 + u1) / 2) * 0.7 + (v - 3) * 0.7 - 1),
+      });
     });
   };
-  panel(18, 2, 32, 8, 12);
-  c.rect(39, 14, 4, 8, STEEL);
-  c.rect(14, 31, 18, 4, STEEL);
-  c.rect(5, 27, 10, 12, shade(27, 39, METAL));
-  // 접시 뒷면(볼록)
-  c.ellipse(67, 31, 13, 24, shade(8, 58, HULL));
-  // 금박 몸통: 윗면·옆면·앞면
-  c.poly([[29, 25], [35, 19], [58, 19], [52, 25]], GOLD[0]);
-  c.poly([[52, 25], [58, 19], [58, 37], [52, 43]], '#B97A22');
-  c.rect(29, 25, 23, 18, shade(19, 46, [LIGHT, LIGHT, GOLD[2]]));
-  c.ellipse(37, 33, 5, 5, DEEP);
-  c.ellipse(37, 33, 3, 3, on && frame ? WHITE : GLASS);
-  c.rect(45, 29, 4, 3, PINK);
-  c.rect(45, 35, 4, 3, MINT_LO);
-  // 접시 안쪽(오목): 테두리는 밝고 왼쪽 위가 어둡다
-  c.ellipse(72, 31, 12, 25, WHITE);
-  c.ellipse(73, 31, 9.5, 22, (x, y) => {
-    const t = ((x - 73) / 9.5) * 0.7 + ((y - 31) / 22) * 0.8;
-    return t > 0.3 ? PALE : t < -0.45 || (t < -0.35 && (x + y) % 2) ? VIOLET : LILAC;
+  wing(-1);
+  wing(1);
+  // 자력계 막대와 아래 분사구
+  r.flat(rod(-7, -8, -17, -24, 1.8), MOON.shade);
+  r.solid(oval(-17, -24, 3.2), MINT);
+  r.solid(poly([-5, 15], [5, 15], [7, 22], [-7, 22]), ROCK, { shade: beyond(1, 18, 1, 0.4) });
+  // 금박 몸통
+  r.solid(poly([-8, -10], [8, -10], [13, -4], [13, 12], [8, 18], [-8, 18], [-13, 12], [-13, -4]), GOLD, {
+    shade: beyond(4, 8, 1, 1),
+    hi: spot(-7, -4, 4.5),
   });
-  bar(c, 74, 31, 88, 31, DEEP);
-  c.ellipse(89, 32, 4, 4, PINK);
-  c.rect(41, 43, 4, 7, PALE);
-  panel(24, 48, 38, 8, 13);
-  if (on) fx.rect(1 - frame, 31, 3 + frame, 4, MINT_HI);
+  porthole(r, 0, 5, 7.5);
+  if (on && frame) r.dot(0, 5, '#FFFFFF', 3);
+  // 위로 향한 접시 안테나: 뒤 받침, 볼록한 바깥, 오목한 안쪽, 수신기
+  r.solid(rod(3, -9, 6, -15, 5), ROCK);
+  const lean = 0.42, cos = Math.cos(lean), sin = Math.sin(lean);
+  const dish = (ru: number, rv: number, dv: number) => (u: number, v: number) => {
+    const a = u - 9, b = v + 21, p = a * cos + b * sin, q = b * cos - a * sin;
+    return (p / ru) ** 2 + ((q - dv) / rv) ** 2 <= 1;
+  };
+  const bowl = dish(18, 11, 0);
+  r.solid((u, v) => bowl(u, v) && (v + 21) * cos - (u - 9) * sin >= -1, MOON, { shade: beyond(12, -14, 1, 0.7) });
+  r.solid(dish(18, 5.5, 0), MOON, { mark: (u, v) => (dish(15, 3.4, 0.4)(u, v) ? VIOLET.band : null) });
+  r.flat(rod(9, -20, 15, -33, 1.8), MOON.edge);
+  r.solid(oval(15, -33, 3.6), PINK, { shade: beyond(16, -32, 1, 1) });
+  return () => { if (on) flame(r, 0, 22, 13, 5, frame, 90, true); };
 };
 
-/** 130×88 판에 크게 그린다 (다른 기체는 96×64) */
-const liner: Draw = (c, on, frame) => {
-  const lamp = (i: number) => ((i * 3 + (on ? frame : 0)) % 7 === 0 ? VIOLET : '#FFC65C');
-  /** 몸통을 감싸는 거주 고리. 뒤쪽 절반은 몸통에 가려지고 앞쪽은 덮는다 */
-  const ring = (front: boolean) => {
-    const cx = 52, cy = 45;
-    c.rect(38, 4, 28, 82, (x, y) => {
-      const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
-      if (dx > 0 === front) return null;
-      const outer = (dx / 13) ** 2 + (dy / 40) ** 2, inner = (dx / 7) ** 2 + (dy / 34) ** 2;
-      if (outer > 1) return front && outer < 1.3 && Math.abs(dy) < 17 ? DEEP : null; // 몸통에 드리운 그림자
-      if (inner < 1) return front && inner > 0.55 && Math.abs(dy) < 17 ? DEEP : null;
-      return !front ? DEEP : dy > 16 ? LILAC : WHITE;
-    });
-    if (front) [-24, -12, 0, 12, 24].forEach((dy, i) => c.rect(Math.round(cx - 10 * Math.sqrt(1 - (dy / 37) ** 2)) - 1, cy + dy - 1, 3, 3, lamp(i + 1)));
-  };
-  if (on) flame(c, 16, 28, 12, 3, 1 - frame);
-  tube(c, 16, 46, () => 22, () => 34, HULL);
+const liner: Draw = (r, on, frame) => {
+  const lamp = (i: number) => ((i * 3 + (on ? frame : 0)) % 7 === 0 ? VIOLET.shade : LAMP);
+  const half = (u: number) => (u < 8 ? 16 - Math.max(0, -44 - u) * 0.6 : 16 * Math.sqrt(Math.max(0, 1 - ((u - 8) / 52) ** 2)));
+  const body = (u0: number, u1: number) => hull(u0, u1, (u) => 6 - half(u), (u) => 6 + half(u));
+  /** 몸통을 감싸는 거주 고리. 뒤쪽 절반은 몸통에 가려진다 */
+  const ring = (front: boolean) => r.solid((u, v) => u > -14 !== front && oval(-14, 5, 13, 34)(u, v) && !oval(-14, 5, 6.5, 27)(u, v), front ? PINK : { ...PINK, body: PINK.shade }, {
+    shade: front ? beyond(0, 16, 0, 1) : undefined,
+    hi: front ? spot(-24, -10, 3, 7) : undefined,
+  });
   ring(false);
-  c.poly([[16, 36], [6, 13], [17, 13], [38, 34]], (x, y) => (x < 11 + (y - 13) * 0.45 ? PINK_HI : PINK));
-  // 전망 갑판 두 층과 유리 돔
-  c.ellipse(84, 14, 8, 8, (x, y) => (x < 82 && y < 12 ? WHITE : GLASS));
-  const deck = (x0: number, x1: number, y: number, k: number) => {
-    c.poly([[x0, y], [x1 - 6, y], [x1, y + 9], [x0, y + 9]], (_, b) => (b > y + 6 ? LILAC : WHITE));
-    for (let x = x0 + 4, i = k; x < x1 - 7; x += 6, i++) c.rect(x, y + 3, 3, 3, lamp(i));
-  };
-  deck(71, 103, 14, 1);
-  deck(66, 112, 23, 3);
-  // 몸통
-  const round = (x: number) => Math.sqrt(Math.max(0, 1 - ((x - 72) / 54) ** 2));
-  const top = (x: number) => (x < 72 ? 31 + Math.max(0, 18 - x) * 0.7 : 49 - 18 * round(x));
-  const bottom = (x: number) => (x < 72 ? 65 - Math.max(0, 18 - x) : 49 + 16 * round(x));
-  tube(c, 10, 126, top, bottom, HULL);
-  tube(c, 107, 114, top, bottom, ROSE);
-  for (let x = 18, i = 0; x < 102; x += 7, i++) {
-    c.rect(x, 42, 3, 3, lamp(i));
-    c.rect(x, 49, 3, 3, lamp(i + 4));
-  }
+  r.solid(poly([-44, -4], [-58, -26], [-46, -26], [-26, -8]), MINT, { shade: beyond(-38, -14, 1, 0.8) });
+  // 전망 갑판과 유리 돔
+  r.solid(oval(17, -24, 8), GLASS, { shade: beyond(19, -22, 1, 1), hi: spot(14, -28, 3) });
+  r.solid(hull(4, 34, (u) => -22 + Math.max(0, u - 28), () => -13), MOON);
+  r.solid(hull(-2, 44, (u) => -14 + Math.max(0, u - 37), () => 0), MOON, { shade: beyond(0, -7, 0, 1) });
+  for (let i = 0; i < 4; i++) r.dot(10 + i * 6, -17.5, lamp(i + 1), 3);
+  // 몸통과 창문
+  r.solid(box(-59, -2, -50, 14), ROCK, { shade: beyond(0, 8, 0, 1) });
+  r.solid(body(-54, 60), VIOLET, {
+    mark: (_, v) => (v > 1 && v < 5 ? VIOLET.band : null),
+    shade: beyond(0, 11, 0.1, 1),
+    hi: spot(8, -5, 16, 3),
+  });
+  r.solid(body(42, 48), PINK, { shade: beyond(0, 10, 0.1, 1) });
+  for (let i = 0; i < 13; i++) if (i < 3 || i > 5) r.dot(-46 + i * 7, 3, lamp(i), 3);
+  for (let i = 0; i < 11; i++) if (i < 3 || i > 5) r.dot(-43 + i * 7, 10, lamp(i + 4), 3);
   ring(true);
-  // 앞쪽 엔진
-  c.poly([[58, 58], [72, 58], [66, 68], [52, 68]], DEEP);
-  if (on) flame(c, 20, 73, 18, 5, frame);
-  const end = (x: number) => Math.max(0, (x - 66) / 16) ** 2 * 7;
-  tube(c, 20, 82, (x) => 65 + end(x), (x) => 81 - end(x), TEAL);
-  c.rect(19, 66, 6, 14, STEEL);
-  c.rect(64, 65, 4, 16, PINK);
+  [-20, -10, 0, 10, 20].forEach((dv, i) => r.dot(-14 - 9.8 * Math.sqrt(1 - (dv / 31) ** 2), 5 + dv, lamp(i + 1), 3));
+  return () => { if (on) flame(r, -59, 6, 17, 7, frame); };
 };
 
 const SHIPS: Draw[] = [paper, paperPlane, balloon, propPlane, rocket, shuttle, probe, liner];
 
-/** 단계별 자세: 기울기(도, 양수면 앞이 들림), 장면 안 가운데 위치(가로 비율, 세로 비율), glow: 어두운 우주에서 외곽선이 묻히지 않게 그 바깥에 두르는 빛 테 */
-export const POSES: { tilt: number; x: number; y: number; glow?: string }[] = [
-  { tilt: 0, x: 0.36, y: 0.48 },
+/** 단계별 자세: 기울기(도, 양수면 앞이 들림), 장면 안 가운데 위치(가로 비율, 세로 비율) */
+export const POSES: { tilt: number; x: number; y: number }[] = [
+  { tilt: 16, x: 0.36, y: 0.46 },
   { tilt: 0, x: 0.4, y: 0.47 },
-  { tilt: 3, x: 0.36, y: 0.46 },
-  { tilt: 12, x: 0.36, y: 0.47 },
-  { tilt: 28, x: 0.38, y: 0.47, glow: VIOLET },
-  { tilt: 15, x: 0.38, y: 0.42, glow: VIOLET },
-  { tilt: 20, x: 0.34, y: 0.5, glow: VIOLET },
-  { tilt: 7, x: 0.29, y: 0.53, glow: VIOLET },
+  { tilt: 3, x: 0.36, y: 0.5 },
+  { tilt: 12, x: 0.36, y: 0.48 },
+  { tilt: 28, x: 0.38, y: 0.48 },
+  { tilt: 15, x: 0.38, y: 0.46 },
+  { tilt: 14, x: 0.34, y: 0.55 },
+  { tilt: 7, x: 0.33, y: 0.5 },
 ];
 
 export const SHIP_DOTS = { width: 150, height: 110 };
@@ -236,14 +210,9 @@ export const frameMs = (stage: number) => (stage === 2 ? 1200 : 150);
 
 /** on: 읽는 중인 책이 있어 불이 켜짐. frame 0·1을 번갈아 보이면 불꽃과 프로펠러가 움직인다 */
 export function drawShip(stage: number, on = false, frame: 0 | 1 = 0): Art {
-  const [w, h] = stage === 7 ? [130, 88] : [96, 64];
-  const body = new Canvas(w!, h!), fx = new Canvas(w!, h!);
-  SHIPS[stage]!(body, on, frame, fx);
-  const tilt = POSES[stage]!.tilt * (stage === 2 && on && frame ? -1 : 1);
-  const turn = (c: Canvas) => c.turned(tilt, SHIP_DOTS.width, SHIP_DOTS.height);
-  const out = turn(body);
-  out.outline(INK);
-  if (POSES[stage]!.glow) out.outline(POSES[stage]!.glow!);
-  out.over(turn(fx));
-  return out.toArt();
+  const r = new Rig(SHIP_DOTS.width, SHIP_DOTS.height, POSES[stage]!.tilt * (stage === 2 && on && frame ? -1 : 1));
+  const after = SHIPS[stage]!(r, on, frame);
+  r.halo();
+  after?.();
+  return r.c.toArt();
 }
